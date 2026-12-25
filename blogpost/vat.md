@@ -47,7 +47,7 @@ Some of the tags I've landed on aren't really part of VAT the binary at all; the
 
 VAT is a CLI, but it's also a loose methodology / convention for how to structure and store your backlog. And because it's not complicated and doesn't have many rules, it fits really nicely into a **skill**.
 
-So VAT ships [a skill](https://github.com/jmbeach/vat/blob/main/.claude/skills/vat/SKILL.md), tested with evals, that doesn't require any software installation. The skill does pretty much everything the binary does, just slower. And that's perfectly fine if you're doing agentic coding, which was the primary driver for building VAT in the first place.
+So VAT ships [a skill](https://github.com/jmbeach/vat/blob/main/.agents/skills/vat/SKILL.md), tested with evals, that doesn't require any software installation. The skill does pretty much everything the binary does, just slower. And that's perfectly fine if you're doing agentic coding, which was the primary driver for building VAT in the first place.
 
 The skill knows where to look for the backlog, what it should be called, how to name the IDs, etc. But it also carries a little extra knowledge, because it's optimized for agentic coding. Mainly, if it detects that the `backlog/` folder is its own git repo (there's a `.git` folder inside it), it handles operations differently.
 
@@ -87,7 +87,7 @@ You'll probably notice there's no `status` command, no `list` command in vat. Th
 
 ## Give it a try
 
-If you're even slightly interested: check out [vat on GitHub](https://github.com/jmbeach/vat), grab [the skill](https://github.com/jmbeach/vat/blob/main/.claude/skills/vat/SKILL.md), run `vat init`, make a little backlog, and give it a try.
+If you're even slightly interested: check out [vat on GitHub](https://github.com/jmbeach/vat), grab [the skill](https://github.com/jmbeach/vat/blob/main/.agents/skills/vat/SKILL.md), run `vat init`, make a little backlog, and give it a try.
 
 And tell me what you think. You can reach me at jared@roygbiv.dev  
 

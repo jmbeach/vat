@@ -3,3 +3,5 @@ GBIV.md
 /vat-workspace
 backlog/
 /.gbork/
+.agents/settings.local.json
+.agents/.cc-writes/
