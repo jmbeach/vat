@@ -1,6 +1,6 @@
 # LLD: The `vat` skill
 
-The `vat` skill (`.claude/skills/vat/SKILL.md`) is a prose implementation of VAT that an agent follows directly, with no binary to install. It is a first-class implementation alongside the Rust binary (see [HLD § Implementations](../high-level-design.md)). Both target the same EARS specs; the file grammar lives in the [backlog-format LLD](./backlog-format.md), per-command behavior in the [commands LLD](./commands.md) and [sync LLD](./sync.md).
+The `vat` skill (`.agents/skills/vat/SKILL.md`) is a prose implementation of VAT that an agent follows directly, with no binary to install. It is a first-class implementation alongside the Rust binary (see [HLD § Implementations](../high-level-design.md)). Both target the same EARS specs; the file grammar lives in the [backlog-format LLD](./backlog-format.md), per-command behavior in the [commands LLD](./commands.md) and [sync LLD](./sync.md).
 
 This LLD covers what is specific to the skill: its reason for existing, the fidelity contract that keeps it equivalent to the binary, and the one behavior the skill owns and the binary deliberately does not — detecting a **nested-repo backlog** and running its mutating commands through an atomic claim loop.
 
@@ -10,7 +10,7 @@ The binary is the primary distribution, but a coding agent often cannot run it �
 
 Two principles govern the skill:
 
-1. **Fidelity to the specs, not to the binary's code.** The skill implements the same EARS specs (`FMT-*`, `SYNC-*`, `CMD-*`) the binary does. For any input it processes without running the atomic claim loop, it produces file state byte-identical to the binary's. The skill is prose: its fidelity to the shared `FMT-*`/`SYNC-*`/`CMD-*` specs is covered by the binary's Rust suite citing the same spec IDs, and its own (`SKILL-*`) behavior is exercised by scenario evals in [`.claude/skills/vat/evals/evals.json`](../../.claude/skills/vat/evals/evals.json), run with the skill-creator harness.
+1. **Fidelity to the specs, not to the binary's code.** The skill implements the same EARS specs (`FMT-*`, `SYNC-*`, `CMD-*`) the binary does. For any input it processes without running the atomic claim loop, it produces file state byte-identical to the binary's. The skill is prose: its fidelity to the shared `FMT-*`/`SYNC-*`/`CMD-*` specs is covered by the binary's Rust suite citing the same spec IDs, and its own (`SKILL-*`) behavior is exercised by scenario evals in [`.agents/skills/vat/evals/evals.json`](../../.agents/skills/vat/evals/evals.json), run with the skill-creator harness.
 2. **Never write outside the VAT file set.** The skill's `allowed-tools` are `Read, Write, Edit, Bash`. `Bash` exists for `git`, which the skill runs only when operating a nested-repo backlog. The skill mutates exactly the VAT-owned files and runs `git` only inside `backlog/`; it touches nothing else in the working tree.
 
 ## Implementation surface

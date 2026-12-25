@@ -12,7 +12,7 @@ But `vat` is great for both agents and humans.
 
 It's low friction, compact, and simple.
 
-`vat` has two first-class forms: the Rust binary (the primary distribution) and the [skill](./.claude/skills/vat/SKILL.md) — a prose implementation an agent follows directly, with zero install. I built `vat` *with* `vat`, using the skill to operate the backlog before the binary was finished. Take a look at the [backlog](https://github.com/jmbeach/vat-backlog/blob/main/backlog.md) to see a good example of what a `vat` backlog looks like and the current state of the project.
+`vat` has two first-class forms: the Rust binary (the primary distribution) and the [skill](./.agents/skills/vat/SKILL.md) — a prose implementation an agent follows directly, with zero install. I built `vat` *with* `vat`, using the skill to operate the backlog before the binary was finished. Take a look at the [backlog](https://github.com/jmbeach/vat-backlog/blob/main/backlog.md) to see a good example of what a `vat` backlog looks like and the current state of the project.
 
 Read more: [the story behind VAT](https://roygbiv.dev/blog/vat/).
 
@@ -51,7 +51,7 @@ tar -xzf vat-v1.0.0-aarch64-apple-darwin.tar.gz
 install -m 755 vat /usr/local/bin/vat
 ```
 
-No-install option: hand an agent the [`vat` skill](./.claude/skills/vat/SKILL.md) and it operates a backlog using only file edits and `git` — no `cargo`, no binary.
+No-install option: hand an agent the [`vat` skill](./.agents/skills/vat/SKILL.md) and it operates a backlog using only file edits and `git` — no `cargo`, no binary.
 
 At it's core, `vat` is just a markdown file that has single line entries for each task in the backlog. If the information needed to capture the task fully extends past one line, `vat` stores the rest of the information of that item in a file under `backlog/items/<id>.md` You can add tags to a backlog item using square brackets. Ex: `[in-progress]` or `[by:jared]`.
 

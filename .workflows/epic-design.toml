@@ -75,7 +75,7 @@ Create component-specific LLD(s) in `docs/llds/` for each major component introd
 or significantly changed by this epic. Each LLD file should be named after the
 component it describes.
 
-Consult `/linked-intent-dev` (or the SKILL.md at .claude/skills/linked-intent-dev/)
+Consult `/linked-intent-dev` (or the SKILL.md at .agents/skills/linked-intent-dev/)
 for LLD structure guidance and the lld-templates.md reference.
 
 Key principles:

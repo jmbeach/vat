@@ -18,18 +18,18 @@ The `vat` skill — prose implementation of VAT for zero-install agents, nested-
 - docs/specs/skill-specs.md (37 active specs: 37 verified; 0 unverified; 0 deferred)
 
 ### Tests
-- .claude/skills/vat/evals/evals.json (scenario evals covering SKILL-* behaviors, run with the skill-creator harness)
+- .agents/skills/vat/evals/evals.json (scenario evals covering SKILL-* behaviors, run with the skill-creator harness)
 
 ### Code
-- .claude/skills/vat/SKILL.md — the prose implementation of all VAT commands for agents; nested-repo detection; atomic claim loop; atomicity guard
+- .agents/skills/vat/SKILL.md — the prose implementation of all VAT commands for agents; nested-repo detection; atomic claim loop; atomicity guard
 
 ## Architecture
 
 **Purpose:** A prose implementation of VAT that a coding agent follows directly — no binary to install, no `cargo`. Implements the same `FMT-*`, `SYNC-*`, `CMD-*` specs as the Rust binary; additionally implements `SKILL-*` specs covering: binary-first delegation (delegate to the installed `vat` binary, prose as fallback), fidelity/file-boundary contract, nested-repo detection (`backlog/.git`), the atomicity guard, the atomic first-push-wins claim loop, per-command terminal preconditions, and the `config set project.id` single-push path.
 
 **Key Components:**
-1. `.claude/skills/vat/SKILL.md` — the implementation artifact (a prose skill Claude Code follows)
-2. `.claude/skills/vat/evals/evals.json` — scenario evals exercising SKILL-* behaviors
+1. `.agents/skills/vat/SKILL.md` — the implementation artifact (a prose skill Claude Code follows)
+2. `.agents/skills/vat/evals/evals.json` — scenario evals exercising SKILL-* behaviors
 3. `docs/llds/skill.md` — design: atomic claim loop, atomicity guard, nested-repo detection rationale, decisions
 
 ## Spec Coverage
