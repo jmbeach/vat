@@ -13,13 +13,36 @@ Status: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
 
 ## `vat init`
 
-- [x] **CMD-INIT-001** — When `backlog/` already exists, `vat init` shall abort with an error.
+- [x] **CMD-INIT-001** — When `backlog/` already exists, `vat init` shall not create, modify, or delete anything inside it, and shall not prompt for a prefix.
 - [x] **CMD-INIT-002** — When invoked with `vat init <prefix>`, the system shall use `<prefix>` as the project ID prefix.
-- [x] **CMD-INIT-003** — When invoked with no argument, `vat init` shall prompt the user interactively for the project ID prefix.
+- [x] **CMD-INIT-003** — When invoked with no prefix argument and `backlog/` does not exist, `vat init` shall prompt the user interactively for the project ID prefix.
 - [x] **CMD-INIT-004** — `vat init` shall reject any prefix that is not exactly 3 ASCII alphanumeric characters (FMT-PFX-001).
 - [x] **CMD-INIT-005** — On success, `vat init` shall create `backlog/`, `backlog/vat.toml` containing `[project] id = "<prefix>"`, `backlog/backlog.md` containing only a `version: 1` frontmatter block, an empty `backlog/.used-ids`, and `backlog/README.md`.
 - [x] **CMD-INIT-006** — `backlog/README.md` shall describe what VAT is, how to obtain it, the purpose of each file in `backlog/`, and the basic workflow. (Template baked into the binary as `readme_template::BACKLOG_README_TEMPLATE`; `vat init` renders and writes it via `readme_template::render`.)
 - [x] **CMD-INIT-007** — After init, no VAT command shall read, validate, or rewrite `backlog/README.md`.
+
+### Re-running init
+
+- [x] **CMD-INIT-008** — If `backlog/` already exists and `backlog/vat.toml` is missing or invalid, then `vat init` shall abort with the error `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand`, followed by the specific problem without a pointer to `vat init`, as a user-facing error (CMD-EXIT-002), and shall not write to any file.
+- [x] **CMD-INIT-009** — If `backlog/` already exists with a valid `vat.toml` and the supplied `<prefix>` differs from `project.id` (compared case-insensitively), then `vat init` shall abort with the error `backlog/ already exists with prefix <id>` and shall not write to any file.
+- [x] **CMD-INIT-010** — When `backlog/` already exists with a valid `vat.toml`, and `<prefix>` is omitted or matches `project.id`, `vat init` shall apply the agent-instructions behavior (CMD-INIT-011 to CMD-INIT-021), print `backlog/ already initialized with prefix <id>`, and exit 0.
+
+### Agent instructions
+
+An **agent file** is `AGENTS.md` or `CLAUDE.md` in the current directory. The **marker** is `<!-- vat:agent-instructions -->`. The **section** is the rendered text of `src/templates/agent-instructions.md.tmpl`, whose first line is the marker. The **targets** are the files CMD-INIT-012 selects. CMD-INIT-011 to CMD-INIT-021 apply both to a first init and to a re-run (CMD-INIT-010).
+
+- [x] **CMD-INIT-011** — When any agent file contains the marker, `vat init` shall neither prompt about nor write to any agent file, regardless of flags.
+- [x] **CMD-INIT-012** — The targets shall be every existing agent file, counting two that resolve to the same file as one; when neither exists, the target shall be a new `AGENTS.md`.
+- [x] **CMD-INIT-013** — When invoked with `--agent-instructions`, `vat init` shall write the section to the targets without prompting about it.
+- [x] **CMD-INIT-014** — When invoked with `--no-agent-instructions`, `vat init` shall not write the section and shall not prompt about it.
+- [x] **CMD-INIT-015** — If invoked with both `--agent-instructions` and `--no-agent-instructions`, then `vat init` shall reject the command line as a usage error (CLI-ARG-002).
+- [x] **CMD-INIT-016** — When neither flag is given and stdin and stdout are both terminals, `vat init` shall ask once whether to add the section, naming every target, and shall write it only if the answer is `y` or `yes` (ignoring case and surrounding whitespace).
+- [x] **CMD-INIT-017** — When neither flag is given and stdin or stdout is not a terminal, `vat init` shall not prompt about or write the section, and shall print a note to stderr naming `vat init --agent-instructions`.
+- [x] **CMD-INIT-018** — When `backlog/` does not exist, `vat init` shall validate the prefix before prompting about the section, and shall write no file until that prompt is answered.
+- [x] **CMD-INIT-019** — When writing the section to an existing file, `vat init` shall append it after one blank line (none if the file is empty), preserve every existing byte, use CRLF line endings if the file already contains them, and leave a symlink in place.
+- [x] **CMD-INIT-020** — The section shall describe how to add a task as a single bullet, the effective `sync.max_title_length` at the time of writing (omitting the number when it is `0`), how to add detail as indented lines, what `vat sync` does with those lines, and the `start`, `block`, `unblock`, and `done` commands; it shall use the project's prefix in its example ID.
+- [x] **CMD-INIT-021** — If writing the section fails, then `vat init` shall keep any `backlog/` it created and shall abort with an error naming the file, classified as an internal error (CMD-EXIT-003).
+- [x] **CMD-INIT-022** — On success, `vat init` shall print `added agent instructions to <file>` for each agent file it wrote, after the line reporting the state of `backlog/`.
 
 ## `vat start <id>`
 

@@ -13,7 +13,7 @@
 //! Each independent behavior is its own `#[test]` so an upstream failure (say, a
 //! `sync` regression) can't mask whether `start`/`done` still work.
 //!
-//! @spec CMD-INIT-005, CMD-INIT-001, CMD-CFG-001, CMD-CFG-002, CMD-CFG-003
+//! @spec CMD-INIT-005, CMD-CFG-001, CMD-CFG-002, CMD-CFG-003
 //! @spec SYNC-ID-001, SYNC-NOTES-001, SYNC-NOTES-002, CMD-START-001, CMD-START-002, CMD-START-003
 //! @spec CMD-DONE-001, CMD-DONE-002, CMD-DONE-003, CMD-CC-002, CMD-EXIT-001, CMD-EXIT-002
 
@@ -294,22 +294,6 @@ fn done_removes_bullet_deletes_item_and_keeps_tombstone() {
 // ---------------------------------------------------------------------------
 // Error paths and exit codes, exercised through the real binary.
 // ---------------------------------------------------------------------------
-
-// @spec CMD-INIT-001, CMD-EXIT-002
-#[test]
-fn init_twice_fails_with_exit_1() {
-    let w = World::new();
-
-    w.vat_ok(&["init", "abc"]);
-
-    let second = w.vat(&["init", "abc"]);
-    assert_eq!(second.status.code(), Some(1), "second init must fail");
-    assert!(
-        stderr(&second).contains("already"),
-        "stderr explains the conflict: {:?}",
-        stderr(&second)
-    );
-}
 
 // @spec CMD-START-001, CMD-EXIT-002
 #[test]

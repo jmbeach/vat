@@ -9,7 +9,7 @@ Status: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
 ## Binary-first delegation
 
 - [x] **SKILL-BIN-001** — Before performing a requested operation, the skill shall test whether the `vat` binary is available on `PATH` (e.g. via `command -v vat`); when it is available the skill shall delegate the operation to the binary, and when it is not available the skill shall execute the corresponding prose procedure.
-- [x] **SKILL-BIN-002** — When the `vat` binary is available, the skill shall delegate by running exactly one binary invocation per requested operation (`vat sync`, `vat start <id>`, `vat block <id> <blocker-id>`, `vat unblock <id>`, `vat done <id>`, `vat init [<prefix>]`, `vat config get <key>`, `vat config set <key> <value>`) and shall report the binary's result (its stdout/stderr, surfacing a non-zero exit as the error).
+- [x] **SKILL-BIN-002** — When the `vat` binary is available, the skill shall delegate by running exactly one binary invocation per requested operation (`vat sync`, `vat start <id>`, `vat block <id> <blocker-id>`, `vat unblock <id>`, `vat done <id>`, `vat init [<prefix>] [--agent-instructions | --no-agent-instructions]`, `vat config get <key>`, `vat config set <key> <value>`) and shall report the binary's result (its stdout/stderr, surfacing a non-zero exit as the error).
 - [x] **SKILL-BIN-003** — For any requested operation and backlog state, the file state produced by delegating to the binary shall be byte-identical to the file state the skill's prose procedure would produce (both implement the same `FMT-*`/`SYNC-*`/`CMD-*` specs).
 - [x] **SKILL-BIN-004** — While the backlog is a nested repo and the `vat` binary is available, the skill shall still perform nested-repo detection, the atomicity guard, the atomic claim loop, and the terminal-precondition checks itself, substituting `vat <command>` for every local file-mutation step (the loop's mutate step and the guard's local-edit-only fallback); the binary shall never run `git`.
 - [x] **SKILL-BIN-005** — When the `vat` binary is not available, the skill shall behave exactly as specified by the prose procedures and the other `SKILL-*` specs, with no change to file or git behavior.
@@ -17,14 +17,23 @@ Status: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
 ## Fidelity and file boundary
 
 - [x] **SKILL-IMPL-001** — The skill shall implement the same EARS specs (`FMT-*`, `SYNC-*`, `CMD-*`) as the Rust binary; for any input it processes without running the atomic claim loop, the skill shall produce file state byte-identical to the binary's.
-- [x] **SKILL-IMPL-002** — The skill shall write only to the VAT-owned file set (`backlog/backlog.md`, `backlog/items/<id>.md`, `backlog/.used-ids`, `backlog/vat.toml`, `backlog/README.md` at init, and the user config file), and shall run `git` only from inside `backlog/`.
+- [x] **SKILL-IMPL-002** — The skill shall write only to the VAT-owned file set (`backlog/backlog.md`, `backlog/items/<id>.md`, `backlog/.used-ids`, `backlog/vat.toml`, `backlog/README.md` at init, and the user config file), plus the agent files `AGENTS.md` / `CLAUDE.md` when `init` adds the agent-instructions section, and shall run `git` only from inside `backlog/`.
+
+## `init` and agent instructions
+
+- [x] **SKILL-INIT-001** — When running `init` and no agent file contains the marker (CMD-INIT-011), the skill shall use the user's stated preference about the section if there is one, and otherwise shall ask the user before running the command.
+- [x] **SKILL-INIT-002** — If no user is available to answer, then the skill shall not add the section and shall report that it was not added.
+- [x] **SKILL-INIT-003** — When the `vat` binary is available, the skill shall pass the answer as `--agent-instructions` or `--no-agent-instructions`.
+- [x] **SKILL-INIT-004** — If the binary rejects those flags as a usage error, then the skill shall run `vat init [<prefix>]` without them only when `backlog/` does not exist, and shall add the section, if wanted, by the prose procedure. This is the only exception to SKILL-BIN-002's single invocation.
+- [x] **SKILL-INIT-005** — `SKILL.md` shall contain the agent-instructions template text verbatim.
+- [x] **SKILL-INIT-006** — The skill shall leave its changes to agent files uncommitted.
 
 ## Nested-repo detection
 
 - [x] **SKILL-DETECT-001** — When `backlog/.git` exists (as a directory, or as a file in the submodule/worktree case), the skill shall run claim-loop commands through the atomic claim loop (`SKILL-LOOP-*`) and the project-config sets through their single-push path (`SKILL-CFG-*`).
 - [x] **SKILL-DETECT-002** — When `backlog/.git` does not exist, the skill shall edit files in place and perform no git operations, exactly as the binary does.
 - [x] **SKILL-DETECT-003** — The skill shall recognize a nested-repo backlog by filesystem layout only (`backlog/.git`); no configuration key or flag shall select or override this.
-- [x] **SKILL-DETECT-004** — `config get` (non-mutating) and `init` (runs before `backlog/` exists) shall never run the atomic claim loop, whether or not the backlog is a nested repo.
+- [x] **SKILL-DETECT-004** — `config get` (non-mutating) and `init` (which never changes an existing `backlog/`) shall never run the atomic claim loop, whether or not the backlog is a nested repo.
 
 ## Atomicity guard
 

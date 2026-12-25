@@ -18,9 +18,11 @@ After mutation, the helper serializes the parsed region back through the same em
 
 ## `vat init`
 
-1. If `backlog/` exists, error: `backlog/ already exists; vat is initialized`.
+Usage: `vat init [<prefix>] [--agent-instructions | --no-agent-instructions]`.
+
+1. If `backlog/` exists, this is a **re-run**: skip steps 2–4 and follow [§ Re-running init](#re-running-init).
 2. Determine project prefix: argument (`vat init <prefix>`) takes precedence; otherwise prompt interactively.
-3. Validate prefix: exactly 3 ASCII alphanumeric chars (letters `a`–`z` case-insensitive, digits `0`–`9`; FMT-PFX-001 — store lowercase). Uses the `prefix` validator, not the Crockford suffix validator.
+3. Validate prefix, before the agent-instructions prompt and before any write: exactly 3 ASCII alphanumeric chars (letters `a`–`z` case-insensitive, digits `0`–`9`; FMT-PFX-001 — store lowercase). Uses the `prefix` validator, not the Crockford suffix validator.
 4. Create `backlog/`, write `backlog/vat.toml`, create `backlog/backlog.md` containing only a YAML frontmatter block with `version: 1`, create empty `backlog/.used-ids`, and write `backlog/README.md`.
 
    The initial `backlog.md` looks like:
@@ -39,6 +41,85 @@ After mutation, the helper serializes the parsed region back through the same em
    - That the README itself is not managed by VAT after init — users may edit or delete it freely.
 
    VAT writes the README only at init time. It is never read, validated, or rewritten by any subsequent command.
+5. Offer the agent-instructions section (below). The question is asked after step 3 and before step 4, so interrupting it leaves nothing on disk; the section is written after step 4 succeeds.
+
+### Agent instructions
+
+`vat init` offers to add a section to the project's agent-instructions file, so agents know how to use the backlog (HLD Decision #8). Files are looked up in the current directory only, the same place `backlog/` is created.
+
+**Is it already there?** The section starts with the marker line `<!-- vat:agent-instructions -->`. If `AGENTS.md` or `CLAUDE.md` contains the marker, there is nothing to offer: no prompt and no write, even with `--agent-instructions`. The marker is the only test. The text around it is the user's to edit, and VAT never updates or removes it.
+
+**Which file?**
+
+| Present | Target |
+|---|---|
+| Neither | create `AGENTS.md` |
+| One of them | that file |
+| Both, resolving to the same file (symlink) | that file, once |
+| Both, as separate files | both files, one copy each |
+
+**Whether to write:**
+
+1. `--agent-instructions` → write, no prompt.
+2. `--no-agent-instructions` → don't write, no prompt. Passing both flags is a usage error.
+3. No flag, and stdin and stdout are both terminals → prompt once, naming every target: `Add instructions for coding agents to AGENTS.md? [y/N] ` (or `... to AGENTS.md and CLAUDE.md? [y/N] `). Only `y` or `yes` (any case, surrounding whitespace ignored) means yes; Enter, end of input, or anything else means no.
+4. No flag, otherwise → don't write, no prompt. Print to stderr: `note: agent instructions not added; run vat init --agent-instructions to add them`.
+
+**How it is written.** The section is appended and every existing byte is preserved: the file is opened for append, never rewritten. One blank line separates it from existing content, adding a final newline first if the file lacks one. If the file already uses CRLF line endings, the section does too. Writes go through symlinks, so a symlinked file stays a symlink.
+
+**Text.** Baked in from `src/templates/agent-instructions.md.tmpl`. `{prefix}` is the project prefix. `{title_limit}` is a sentence built from the effective `max_title_length` at the time of writing: ``Keep the title to {n} characters or fewer, not counting `[...]` tags; `vat sync` rejects longer ones and changes nothing.`` When the limit is `0`, it is `Keep the title short enough to scan.`
+
+````markdown
+<!-- vat:agent-instructions -->
+## Backlog (VAT)
+
+This project tracks tasks in `backlog/backlog.md` with
+[VAT](https://github.com/jmbeach/vat). Use the `vat` commands below to change
+a task's ID or status instead of editing its `[...]` markers by hand.
+
+### Adding a task
+
+Add a one-line `- ` bullet above the first `---` line that follows the file's
+frontmatter, without an ID. {title_limit}
+Put any further detail on indented lines directly under the bullet:
+
+```
+- rewrite the cache layer
+    why: the LRU is thrashing on hot keys
+    start with the session cache
+```
+
+Then run `vat sync`. It gives each new bullet a permanent ID such as
+`[{prefix}-7k2]`, moves the indented lines into `backlog/items/<id>.md`, and
+leaves a link to that file on the bullet. To add detail later, edit the item
+file, or indent more lines under the bullet and sync again to append them.
+
+### Working on a task
+
+Read the bullet and its item file, if it has one, before starting.
+
+- `vat start <id>`: claim the task. It fails if someone already has it.
+- `vat block <id> <blocker-id>` / `vat unblock <id>`: mark a task as waiting on
+  another, or clear that.
+- `vat done <id>`: finish the task. This deletes the bullet and its item file,
+  and unblocks tasks that were waiting on it.
+
+`vat start` needs your name set once: `vat config set user.name <name>`.
+VAT never runs git, so commit backlog changes yourself.
+````
+
+### Re-running init
+
+When `backlog/` already exists, `vat init` changes nothing inside it:
+
+1. Load `backlog/vat.toml`. If it is missing or invalid, the directory is not a usable VAT backlog. Error: `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand`, followed by the specific problem (exit 1). The problem text drops its usual ``run `vat init` `` pointer, since that is the command that just failed. Offering to repair the file is a possible follow-up. A file IO failure while reading `vat.toml` is an internal error instead (exit 2).
+2. If a prefix was given and differs from `project.id` (case-insensitive), error: `backlog/ already exists with prefix <id>` (exit 1). The prefix is never prompted for.
+3. Offer the agent-instructions section as above.
+4. Print `backlog/ already initialized with prefix <id>` and exit 0.
+
+### Output and failure
+
+On success stdout carries the init (or already-initialized) line and, if the section was written, `added agent instructions to <file>` for each file written. All are printed only once all writes have succeeded. If writing the section fails, a newly created `backlog/` is kept, since it is complete and valid; the error names the file and exits 2, and re-running `vat init` makes the offer again.
 
 ## `vat start <id>`
 
@@ -94,9 +175,9 @@ Reuses the shared parse-mutate-emit machinery wired into `sync` by vat-v3k — `
 
 - **`vat done` on a blocked task is allowed.** No warning. The user accepted the work was done; the blocker arrow is removed by the auto-unblock pass anyway.
 - **No cycle detection in `vat block`.** A → blocked-by → B → blocked-by → A is allowed. Markers are visible in the file; humans will notice. Detection can be added later.
-- **`vat init` refuses if `backlog/` exists.** No "adopt existing file" mode in v1. Users with an existing `backlog.md` can hand-create `vat.toml` and `.used-ids`.
+- **`vat init` never adopts or repairs an existing `backlog/`.** A re-run only offers the agent instructions. Users with an existing `backlog.md` can hand-create `vat.toml` and `.used-ids`.
 - **No file locking.** Two `vat` processes racing on the same repo can clobber each other's writes — same risk as two editors saving the same file. Resolution is post-hoc via git.
-- **No `--force`, `--dry-run`, or other flag overrides.** Commands either succeed or refuse; users wanting to override invariants edit the underlying files by hand.
+- **No `--force`, `--dry-run`, or other flags that override an invariant.** (`vat init`'s agent-instructions flags answer a prompt; they override nothing.) Commands either succeed or refuse; users wanting to override invariants edit the underlying files by hand.
 
 ## Exit codes
 
@@ -106,6 +187,9 @@ Reuses the shared parse-mutate-emit machinery wired into `sync` by vat-v3k — `
 
 ## Decisions & alternatives
 
+- **A re-run of `vat init` succeeds instead of erroring.** It is how existing projects get the agent instructions, and it fits the HLD goal that commands are safe to repeat. Considered a separate `vat agents` command (another command to learn for a one-time step). Scripts that relied on a second `vat init` failing will see exit 0.
+- **Separate `AGENTS.md` and `CLAUDE.md` each get a copy.** Every agent sees the instructions whichever file it reads. The cost is two copies the user keeps in step; considered `AGENTS.md` only, which agents that read only `CLAUDE.md` would miss. Once either file has the marker nothing more is offered, so a user who deliberately keeps one copy is not asked again.
+- **Agent instructions are detected by marker, never updated.** Considered replacing the section between start and end markers on re-run; rejected because it would overwrite the user's edits to their own file.
 - **Single blocker per task.** v1 supports one `[blocked-by:...]` marker. Multiple blockers were considered but add complexity to both the marker parser and the `done` auto-unblock pass with little benefit at this scale. Can be lifted later.
 - **`vat done` deletes the item file rather than archiving it.** Aligns with HLD: git history is the record. Considered moving to `backlog/items/.archive/<id>.md` but that's a second source of truth that nothing reads.
 - **`vat config set project.id` is guarded with no escape hatch.** Because IDs embed the prefix, changing it mid-project produces stale IDs in tombstones and in commit messages. The command refuses outright once any IDs are in use; users with a legitimate need can edit `vat.toml` by hand.

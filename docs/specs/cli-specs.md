@@ -18,7 +18,7 @@ Status: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
 ## Error rendering
 
 - [x] **CLI-ERR-001** — When a command fails, the system shall write the error to stderr as its final output, beginning `error: ` and followed by the error message and then each underlying cause, separated by `: `. Warnings emitted earlier in the same run may precede it.
-- [x] **CLI-ERR-002** — When a command fails, the system shall write nothing to stdout.
+- [x] **CLI-ERR-002** — When a command fails, the system shall write nothing to stdout other than the text of any interactive prompt already shown.
 - [x] **CLI-ERR-003** — When rendering a failed command's error, the system shall omit any underlying cause whose text already appears earlier in the rendered message.
 
 ## Output streams

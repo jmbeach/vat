@@ -1,0 +1,36 @@
+<!-- vat:agent-instructions -->
+## Backlog (VAT)
+
+This project tracks tasks in `backlog/backlog.md` with
+[VAT](https://github.com/jmbeach/vat). Use the `vat` commands below to change
+a task's ID or status instead of editing its `[...]` markers by hand.
+
+### Adding a task
+
+Add a one-line `- ` bullet above the first `---` line that follows the file's
+frontmatter, without an ID. {title_limit}
+Put any further detail on indented lines directly under the bullet:
+
+```
+- rewrite the cache layer
+    why: the LRU is thrashing on hot keys
+    start with the session cache
+```
+
+Then run `vat sync`. It gives each new bullet a permanent ID such as
+`[{prefix}-7k2]`, moves the indented lines into `backlog/items/<id>.md`, and
+leaves a link to that file on the bullet. To add detail later, edit the item
+file, or indent more lines under the bullet and sync again to append them.
+
+### Working on a task
+
+Read the bullet and its item file, if it has one, before starting.
+
+- `vat start <id>`: claim the task. It fails if someone already has it.
+- `vat block <id> <blocker-id>` / `vat unblock <id>`: mark a task as waiting on
+  another, or clear that.
+- `vat done <id>`: finish the task. This deletes the bullet and its item file,
+  and unblocks tasks that were waiting on it.
+
+`vat start` needs your name set once: `vat config set user.name <name>`.
+VAT never runs git, so commit backlog changes yourself.

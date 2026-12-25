@@ -1,3 +1,4 @@
+mod agent_instructions;
 mod backlog_file;
 mod base32;
 mod bullet;
@@ -22,7 +23,7 @@ mod title_length;
 mod tombstone;
 mod user_config;
 
-use std::io::{self, Write as _};
+use std::io::{self, IsTerminal as _, Write as _};
 
 use clap::{Parser, Subcommand};
 
@@ -45,10 +46,16 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Create backlog/ and write initial files
+    /// Create backlog/ and offer to add agent instructions
     Init {
         /// 3-char alphanumeric project prefix (prompted if omitted)
         prefix: Option<String>,
+        /// Add VAT instructions to AGENTS.md / CLAUDE.md without asking
+        #[arg(long, conflicts_with = "no_agent_instructions")]
+        agent_instructions: bool,
+        /// Skip the VAT instructions without asking
+        #[arg(long)]
+        no_agent_instructions: bool,
     },
     /// Assign IDs, extract notes, normalize markers
     Sync,
@@ -107,7 +114,21 @@ enum ConfigAction {
 fn main() {
     let cli = Cli::parse();
     match cli.command {
-        Commands::Init { prefix } => cmd_init(prefix),
+        // @spec CMD-INIT-013, CMD-INIT-014, CMD-INIT-015
+        Commands::Init {
+            prefix,
+            agent_instructions,
+            no_agent_instructions,
+        } => {
+            let choice = if agent_instructions {
+                AgentInstructions::Add
+            } else if no_agent_instructions {
+                AgentInstructions::Skip
+            } else {
+                AgentInstructions::Ask
+            };
+            cmd_init(prefix, choice);
+        }
         Commands::Sync => cmd_sync(),
         Commands::Start { id } => cmd_start(&id),
         Commands::Block { id, blocker_id } => cmd_block(&id, &blocker_id),
@@ -156,13 +177,77 @@ fn render_error(e: &anyhow::Error) -> String {
     msg
 }
 
-// @spec CMD-INIT-002, CMD-INIT-003
-fn cmd_init(prefix: Option<String>) {
-    let prefix_str = prefix.unwrap_or_else(prompt_for_prefix);
-    match cmd_init::init(std::path::Path::new("."), &prefix_str) {
-        Ok(msg) => println!("{msg}"),
-        Err(e) => fail(&e.into()),
+fn cmd_init(prefix: Option<String>, choice: AgentInstructions) {
+    if let Err(e) = init_project(prefix, choice) {
+        fail(&e);
     }
+}
+
+/// How `vat init` decides whether to add the agent-instructions section.
+#[derive(Clone, Copy)]
+enum AgentInstructions {
+    Add,
+    Skip,
+    Ask,
+}
+
+// @spec CMD-INIT-001, CMD-INIT-002, CMD-INIT-003, CMD-INIT-010, CMD-INIT-013, CMD-INIT-014
+// @spec CMD-INIT-017, CMD-INIT-018, CMD-INIT-021, CMD-INIT-022
+fn init_project(prefix: Option<String>, choice: AgentInstructions) -> anyhow::Result<()> {
+    let root = std::path::Path::new(".");
+    let existing = cmd_init::load_existing(root, prefix.as_deref())?;
+    let is_new = existing.is_none();
+    let config = match existing {
+        Some(config) => config,
+        None => cmd_init::new_config(&prefix.unwrap_or_else(prompt_for_prefix))?,
+    };
+
+    // Settle every question before the first write.
+    let targets = agent_instructions::targets(root)?;
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let add = !targets.is_empty()
+        && match choice {
+            AgentInstructions::Add => true,
+            AgentInstructions::Skip => false,
+            AgentInstructions::Ask => interactive && confirm_agent_instructions(&targets),
+        };
+
+    if is_new {
+        cmd_init::create(root, &config)?;
+    }
+    if add {
+        let section = agent_instructions::render(config.project_id(), config.max_title_length());
+        for file in &targets {
+            agent_instructions::append(root, file, &section)?;
+        }
+    }
+
+    // Report only once everything has succeeded (CLI-ERR-002).
+    let state = if is_new {
+        "initialized backlog/"
+    } else {
+        "backlog/ already initialized"
+    };
+    println!("{state} with prefix {}", config.project_id());
+    if add {
+        for file in &targets {
+            println!("added agent instructions to {file}");
+        }
+    } else if !targets.is_empty() && !interactive && matches!(choice, AgentInstructions::Ask) {
+        eprintln!(
+            "note: agent instructions not added; run vat init --agent-instructions to add them"
+        );
+    }
+    Ok(())
+}
+
+// @spec CMD-INIT-016
+fn confirm_agent_instructions(targets: &[&str]) -> bool {
+    print!("{}", agent_instructions::prompt_text(targets));
+    io::stdout().flush().ok();
+    let mut answer = String::new();
+    // End of input or a read error is not an explicit yes.
+    io::stdin().read_line(&mut answer).is_ok() && agent_instructions::is_yes(&answer)
 }
 
 fn prompt_for_prefix() -> String {
@@ -306,7 +391,7 @@ fn classify_cause(cause: &(dyn std::error::Error + 'static)) -> Option<i32> {
     }
     if let Some(ie) = cause.downcast_ref::<InitError>() {
         return match ie {
-            InitError::AlreadyInitialized => Some(1),
+            InitError::UnusableBacklog { .. } | InitError::PrefixMismatch(_) => Some(1),
             // `#[from]` sources: the wrapped error is the next chain link.
             InitError::InvalidPrefix(_) | InitError::Io(_) => None,
         };
@@ -525,8 +610,8 @@ mod tests {
 
     // @spec CMD-EXIT-002
     #[test]
-    fn init_already_initialized_is_user() {
-        let e = anyhow(InitError::AlreadyInitialized);
+    fn init_prefix_mismatch_is_user() {
+        let e = anyhow(InitError::PrefixMismatch("abc".to_owned()));
         assert_eq!(classify_exit_code(&e), 1);
     }
 

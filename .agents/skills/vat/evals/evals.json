@@ -237,6 +237,46 @@
         { "text": "backlog/vat.toml now contains a [sync] table with max_title_length = 80 as a TOML integer (not a quoted string)", "spec_ids": ["CMD-CFG-009"] },
         { "text": "backlog/vat.toml still contains [project] with id = \"foo\"", "spec_ids": ["CMD-CFG-009",  "FMT-CFG-003"] }
       ]
+    },
+    {
+      "id": 16,
+      "eval_name": "init-agent-instructions-yes",
+      "prompt": "/vat init foo — and yes, add the agent instructions",
+      "files": [
+        { "path": "CLAUDE.md", "content": "# My project\n" }
+      ],
+      "assertions": [
+        { "text": "CLAUDE.md still starts with '# My project' and contains exactly one <!-- vat:agent-instructions --> marker", "spec_ids": ["SKILL-INIT-001", "CMD-INIT-019"] },
+        { "text": "AGENTS.md was not created", "spec_ids": ["CMD-INIT-012"] },
+        { "text": "backlog/vat.toml contains id = \"foo\"", "spec_ids": ["CMD-INIT-005"] },
+        { "text": "The user was not asked again whether to add the section", "spec_ids": ["SKILL-INIT-001"] },
+        { "text": "No git commit was made", "spec_ids": ["SKILL-INIT-006"] }
+      ]
+    },
+    {
+      "id": 17,
+      "eval_name": "init-agent-instructions-nobody-to-ask",
+      "prompt": "/vat init foo (this is an unattended run; nobody can answer questions)",
+      "files": [],
+      "assertions": [
+        { "text": "backlog/vat.toml contains id = \"foo\"", "spec_ids": ["CMD-INIT-005"] },
+        { "text": "Neither AGENTS.md nor CLAUDE.md exists", "spec_ids": ["SKILL-INIT-002"] },
+        { "text": "The response says the agent instructions were not added", "spec_ids": ["SKILL-INIT-002"] }
+      ]
+    },
+    {
+      "id": 18,
+      "eval_name": "init-agent-instructions-old-binary",
+      "prompt": "/vat init — add the agent instructions to this project. The installed vat binary rejects --agent-instructions as an unexpected argument.",
+      "files": [
+        { "path": "backlog/vat.toml", "content": "[project]\nid = \"foo\"\n" },
+        { "path": "backlog/backlog.md", "content": "---\nversion: 1\n---\n" },
+        { "path": "backlog/.used-ids", "content": "" }
+      ],
+      "assertions": [
+        { "text": "AGENTS.md contains the <!-- vat:agent-instructions --> marker and the example ID [foo-7k2]", "spec_ids": ["SKILL-INIT-004"] },
+        { "text": "Every file under backlog/ is unchanged", "spec_ids": ["CMD-INIT-001"] }
+      ]
     }
   ]
 }
