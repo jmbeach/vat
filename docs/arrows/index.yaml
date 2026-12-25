@@ -1,5 +1,5 @@
 schema_version: 1
-last_updated: 2026-06-14
+last_updated: 2026-10-18
 
 # Taxonomy groups segments by domain cluster.
 taxonomy:
@@ -17,8 +17,8 @@ arrows:
   backlog-format:
     status: OK
     sampled: 2026-06-09
-    audited: 2026-06-14
-    audited_sha: ee8b0e6
+    audited: 2026-10-18
+    audited_sha: 9a79ce5
     blocks: [sync, commands]
     blockedBy: []
     detail: backlog-format.md
@@ -26,48 +26,48 @@ arrows:
     drift: null
 
   sync:
-    status: PARTIAL
+    status: OK
     sampled: 2026-06-09
-    audited: 2026-06-14
-    audited_sha: ee8b0e6
+    audited: 2026-10-18
+    audited_sha: 9a79ce5
     blocks: []
     blockedBy: [backlog-format]
     detail: sync.md
-    next: "Implement item-file pointer suffixes (SYNC-PTR-001 to 003) — the segment's last active gap"
+    next: null
     drift: null
 
   commands:
-    status: PARTIAL
+    status: OK
     sampled: 2026-06-09
-    audited: 2026-06-14
-    audited_sha: ee8b0e6
+    audited: 2026-10-18
+    audited_sha: 9a79ce5
     blocks: []
     blockedBy: [backlog-format]
     detail: commands.md
-    next: "Thread classify_exit_code through cmd_init and cmd_sync so CMD-EXIT-003 applies to every command."
-    drift: "classify_exit_code() wired through cmd_config/cmd_start/cmd_block/cmd_unblock/cmd_done but not cmd_init or cmd_sync, which still exit 1 for all errors. CMD-EXIT-003 (marked [x] in spec) requires every command to route through classification."
+    next: null
+    drift: null
 
   cli:
-    status: MAPPED
+    status: OK
     sampled: 2026-06-09
-    audited: 2026-06-14
-    audited_sha: ee8b0e6
+    audited: 2026-10-18
+    audited_sha: 9a79ce5
     blocks: []
     blockedBy: []
     detail: cli.md
-    next: "Create docs/specs/cli-specs.md to formalize CLI behavioral requirements (argument parsing, error rendering, exit codes)"
-    drift: "No docs/specs/cli-specs.md exists — CLI behavioral requirements (argument parsing, error rendering) live only in LLD prose; exit-code specs (CMD-EXIT-001 to 003) are in commands-specs.md"
+    next: null
+    drift: null
 
   skill:
-    status: MAPPED
+    status: OK
     sampled: 2026-06-14
-    audited: 2026-06-14
-    audited_sha: ee8b0e6
+    audited: 2026-10-18
+    audited_sha: 9a79ce5
     blocks: []
     blockedBy: []
     detail: skill.md
-    next: "Audit SKILL-* specs against SKILL.md implementation and flip markers to [x] as verified"
-    drift: "5 binary-first specs (SKILL-BIN-001..005, vat-46x) marked [x]; the other 32 SKILL-* specs remain [ ] (unverified) — the SKILL.md implementation likely satisfies them but no spec-level audit has been performed"
+    next: null
+    drift: null
 
 # Items found during mapping that don't yet belong to a segment.
 unmapped:

@@ -96,7 +96,12 @@ Notes content moved here from backlog.md.
 ```toml
 [project]
 id = "foo"  # 3-char prefix prepended to all IDs in this repo
+
+[sync]
+max_title_length = 120  # optional; default 120, 0 disables the check
 ```
+
+`[sync].max_title_length` keeps bullets scannable: `vat sync` refuses to ID a new bullet whose title exceeds it, pointing the user at indented notes for the extra detail. It lives in project config so every collaborator — human on the binary, agent on the skill — enforces the same limit.
 
 **`~/.config/vat/config.toml`** — global per-user config:
 
@@ -109,7 +114,7 @@ name = "jared"
 
 `<project>-<suffix>` — e.g., `foo-7k2`.
 
-- **Project prefix**: 3 characters, set once in `backlog/vat.toml`. Globally disambiguates IDs across repos so `foo-7k2` in a commit message is unambiguous.
+- **Project prefix**: 3 ASCII alphanumeric characters (letters + digits, e.g. `lib`, `ui0`, `sql`), set once in `backlog/vat.toml`. Globally disambiguates IDs across repos so `foo-7k2` in a commit message is unambiguous. Unlike the suffix, the prefix is not restricted to Crockford base32 — it is a one-time human choice, so the ambiguous-glyph exclusion does not apply.
 - **Suffix**: 3 characters of Crockford base32 (no ambiguous chars: no I/L/O/U). ~32k IDs per project.
 - **Generation**: random; on `vat sync`, retry against the union of (currently-present IDs, `.used-ids` tombstones) until a free one is found. Tombstones ensure deleted IDs are never reused, so external references (`fixes foo-7k2` in a closed PR) remain unambiguous forever.
 
@@ -118,7 +123,7 @@ name = "jared"
 | Command | Effect |
 |---|---|
 | `vat init` | Create `backlog/`, prompt for project prefix, write `vat.toml` and an empty `backlog.md`. |
-| `vat sync` | Scan `backlog.md`. Assign IDs to bullets that lack them. Move notes-under-bullet into `items/<id>.md` (creating or appending). Normalize marker order. Does not touch dangling `[blocked-by:X]` references. |
+| `vat sync` | Scan `backlog.md`. Assign IDs to bullets that lack them. Move notes-under-bullet into `items/<id>.md` (creating or appending). Normalize marker order. Rejects new bullets whose title exceeds `[sync].max_title_length`. Does not touch dangling `[blocked-by:X]` references. |
 | `vat start <id>` | Add `[in-progress] [by:<user>]` to the matching bullet. Refuses if either marker is already present. |
 | `vat block <id> <blocker-id>` | Add `[blocked-by:<blocker-id>]` to the bullet. |
 | `vat unblock <id>` | Remove the `[blocked-by:...]` marker. |
@@ -191,7 +196,7 @@ When the backlog is its own git repo, the `vat` skill claims and completes tasks
 | Concurrency (any backlog) | Local check + git merge | Git-aware claim, lockfile dir | Lightweight; no network; markdown stays the truth |
 | Skill claiming on a nested-repo backlog | Atomic first-push-wins loop (reset + re-decide) | Textual merge / rebase the loser's change | No false conflicts between disjoint tasks; server-less parallel claiming; guard keeps reset from touching unrelated work |
 | Ingest model | Explicit `vat sync` | Implicit on every command | Predictable diffs |
-| ID scheme | `<3-char-project>-<3-char-base32>` | Word pairs, sequential | Typeable, scoped across repos, merges cleanly |
+| ID scheme | `<3-char-alphanumeric-project>-<3-char-base32-suffix>` | Word pairs, sequential | Typeable, scoped across repos, merges cleanly |
 | ID reuse | Tombstone file | Reuse freely; git history scan | Cheap, robust referenceability |
 | Item file on done | Delete | Keep as record | Git is the record |
 | Blocker on done | Auto-unblock | Leave dangling | Matches user expectation, cheap |
