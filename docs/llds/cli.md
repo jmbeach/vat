@@ -39,7 +39,7 @@ Where a leaf error variant carries enough information for a richer message, the 
 | Code | Meaning | Who decides |
 |---|---|---|
 | `0` | Success, including no-op cases | dispatcher (normal return) |
-| `1` | User-facing error — the user can fix it by changing input or files (unknown id, missing config, validation failure, version mismatch, already initialized) | `classify_exit_code` |
+| `1` | User-facing error — the user can fix it by changing input or files (unknown id, missing config, validation failure, version mismatch, unusable existing `backlog/`) | `classify_exit_code` |
 | `2` | Internal error — file IO failure, unexpected parse failure, or anything unclassified | `classify_exit_code` |
 | `2` | Usage error — clap rejected the command line | clap |
 
@@ -53,7 +53,7 @@ The behavioral exit-code requirements are `CMD-EXIT-001..003` in `docs/specs/com
 
 - **Human output** goes to stdout: a command's result (`vat config get` prints the value) or a single-line success message where useful. Silence on success or no-op is fine. Per-command output content is owned by `commands.md` / `sync.md`, not this LLD.
 - **Diagnostics, warnings, errors** go to stderr. Warnings (e.g., `vat sync`'s empty-bullet warnings) may precede an `error:` line or a successful exit.
-- The one interactive prompt (`vat init` with no prefix) writes its prompt text to stdout, unterminated, so the cursor sits after it.
+- The interactive prompts (`vat init`'s prefix and agent-instructions questions) write their prompt text to stdout, unterminated, so the cursor sits after it.
 - **No colorization in v1** — text VAT itself writes contains no ANSI escape sequences, keeping output greppable and avoiding a `termcolor`-style dep. clap's own help and usage output keeps clap's default auto-detection (colored only on a terminal). Revisit if users ask.
 
 ## Help & version

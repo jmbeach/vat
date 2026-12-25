@@ -122,7 +122,7 @@ name = "jared"
 
 | Command | Effect |
 |---|---|
-| `vat init` | Create `backlog/`, prompt for project prefix, write `vat.toml` and an empty `backlog.md`. |
+| `vat init` | Create `backlog/`, prompt for project prefix, write `vat.toml` and an empty `backlog.md`. Offer to add agent instructions to the project's `AGENTS.md` / `CLAUDE.md` (Decision #8). |
 | `vat sync` | Scan `backlog.md`. Assign IDs to bullets that lack them. Move notes-under-bullet into `items/<id>.md` (creating or appending). Normalize marker order. Rejects new bullets whose title exceeds `[sync].max_title_length`. Does not touch dangling `[blocked-by:X]` references. |
 | `vat start <id>` | Add `[in-progress] [by:<user>]` to the matching bullet. Refuses if either marker is already present. |
 | `vat block <id> <blocker-id>` | Add `[blocked-by:<blocker-id>]` to the bullet. |
@@ -188,6 +188,17 @@ When the backlog is its own git repo, the `vat` skill claims and completes tasks
 **Consequence:** Safe, server-less parallel task claiming for agent fleets.
 **Consequence:** Only the *atomic* case (clean backlog tree, single skill mutation) is auto-pushed; batched human grooming stays local until explicitly synced. The guard keeps the destructive `reset --hard` path from ever touching unrelated work.
 **Consequence:** The loop requires the backlog remote to be reachable; when `refresh` or `push` fails for a non-contention reason (network/auth/quota), the command fails fast with the raw git error rather than silently editing locally, so an agent never believes a claim landed when it did not.
+
+### 8. Agent instructions are offered at init, never assumed
+
+An agent working in a repo only follows VAT's conventions if something in its context explains them. `vat init` therefore offers to add a short section to the project's agent-instructions file (`AGENTS.md` / `CLAUDE.md`) covering what the backlog is, the basic commands, how long a bullet's title may be, how to add detail as indented lines under a bullet, and what `vat sync` does with those lines.
+
+These files belong to the user, and they are the only project files VAT writes outside `backlog/`. So VAT asks first, writes nothing there without an explicit yes, and only ever adds its own section, leaving existing content untouched.
+
+Re-running `vat init` in an initialized project makes the same offer if the section is missing, so existing projects can adopt it. A re-run never changes anything under `backlog/`. When no one can answer the prompt, VAT skips the section unless a flag answered in advance. The skill makes the same offer when it runs `init` itself.
+
+**Consequence:** Agents can use the backlog correctly without the `vat` skill installed.
+**Consequence:** The section is a snapshot. If the project later changes `[sync].max_title_length`, or a VAT upgrade changes behavior, the user updates the text by hand.
 
 ## Trade-offs explicitly considered
 

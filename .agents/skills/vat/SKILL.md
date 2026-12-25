@@ -32,7 +32,7 @@ backlog/
 ~/.config/vat/config.toml   # user config — user.name (or $XDG_CONFIG_HOME/vat/config.toml)
 ```
 
-Nothing outside this set is ever written.
+Nothing outside this set is ever written, with one exception: `init` may add a section to the project's `AGENTS.md` / `CLAUDE.md` once the user agrees (see [§ `vat init`](#vat-init-prefix)).
 
 ## When to invoke
 
@@ -67,7 +67,7 @@ command -v vat
 | `block <id> <blocker-id>` | `vat block <id> <blocker-id>` |
 | `unblock <id>` | `vat unblock <id>` |
 | `done <id>` | `vat done <id>` |
-| `init [<prefix>]` | `vat init [<prefix>]` |
+| `init [<prefix>]` | `vat init [<prefix>] --agent-instructions` or `--no-agent-instructions` — settle which first, see [§ Agent instructions](#agent-instructions-init-only) |
 | `config get <key>` | `vat config get <key>` |
 | `config set <key> <value>` | `vat config set <key> <value>` |
 
@@ -390,7 +390,10 @@ The only command that mutates the structure of `backlog.md`. Idempotent.
 
 ### `vat init [<prefix>]`
 
-1. If `backlog/` exists → `backlog/ already exists; vat is initialized`.
+1. If `backlog/` exists, this is a re-run. Change nothing inside `backlog/` and never ask for a prefix:
+   - `backlog/vat.toml` missing or invalid → error `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand: <problem>`.
+   - A prefix was given and differs from `project.id` (ignoring case) → error `backlog/ already exists with prefix <id>`.
+   - Otherwise skip to step 5, then report `backlog/ already initialized with prefix <id>`.
 2. Resolve prefix: argument takes precedence; otherwise prompt the user.
 3. Validate prefix: exactly 3 ASCII alphanumeric chars (letters + digits, case-insensitive); store lowercase.
 4. Create `backlog/` and write:
@@ -403,6 +406,7 @@ The only command that mutates the structure of `backlog.md`. Idempotent.
      ```
    - `backlog/.used-ids` empty.
    - `backlog/README.md` from the template below.
+5. Add the agent-instructions section if the user wants it (below). Settle the answer before writing anything in step 4.
 
 **`backlog/README.md` template** (substitute `<prefix>`):
 
@@ -433,6 +437,64 @@ This README is written once at init time. VAT never reads or rewrites it — fee
 
 This README is written once at init and never read or rewritten by VAT after that.
 
+#### Agent instructions (`init` only)
+
+`init` offers to add a section to the project's `AGENTS.md` / `CLAUDE.md` so any agent knows how to use the backlog. **Ask the user yourself**, even when delegating: your shell is not a terminal, so the binary would skip its own prompt.
+
+1. If `AGENTS.md` or `CLAUDE.md` (project root only) contains `<!-- vat:agent-instructions -->`, the section is already there. Don't ask and don't write; when delegating, pass `--no-agent-instructions`.
+2. Pick the targets: every one of the two files that exists, counting them once if one is a symlink to the other. If neither exists, a new `AGENTS.md`.
+3. If the user already said whether they want the section, use that. Otherwise ask, naming the targets: `Add instructions for coding agents to AGENTS.md?` If nobody is available to answer, don't add it, and say that you didn't.
+4. Apply the answer:
+   - **Binary installed** → pass `--agent-instructions` or `--no-agent-instructions`. If it rejects the flag as an unexpected argument (exit 2), it predates this feature: run plain `vat init [<prefix>]` only if `backlog/` does not exist, then add the section by hand as below if the user wants it.
+   - **Binary absent** → if the user wants it, append the template to each target and report `added agent instructions to <file>`.
+5. Leave the change to these files uncommitted, and tell the user.
+
+When appending by hand, keep every existing byte. Separate the section from existing content with one blank line, match the file's line endings, and edit through a symlink instead of replacing it. Substitute `{prefix}` with the project prefix and `{title_limit}` with one of these, where `<n>` is the effective `sync.max_title_length`:
+
+- Limit above `0`: ``Keep the title to <n> characters or fewer, not counting `[...]` tags; `vat sync` rejects longer ones and changes nothing.``
+- Limit `0`: `Keep the title short enough to scan.`
+
+**Agent-instructions template** (an exact copy of the binary's `src/templates/agent-instructions.md.tmpl`; a test compares them):
+
+````markdown
+<!-- vat:agent-instructions -->
+## Backlog (VAT)
+
+This project tracks tasks in `backlog/backlog.md` with
+[VAT](https://github.com/jmbeach/vat). Use the `vat` commands below to change
+a task's ID or status instead of editing its `[...]` markers by hand.
+
+### Adding a task
+
+Add a one-line `- ` bullet above the first `---` line that follows the file's
+frontmatter, without an ID. {title_limit}
+Put any further detail on indented lines directly under the bullet:
+
+```
+- rewrite the cache layer
+    why: the LRU is thrashing on hot keys
+    start with the session cache
+```
+
+Then run `vat sync`. It gives each new bullet a permanent ID such as
+`[{prefix}-7k2]`, moves the indented lines into `backlog/items/<id>.md`, and
+leaves a link to that file on the bullet. To add detail later, edit the item
+file, or indent more lines under the bullet and sync again to append them.
+
+### Working on a task
+
+Read the bullet and its item file, if it has one, before starting.
+
+- `vat start <id>`: claim the task. It fails if someone already has it.
+- `vat block <id> <blocker-id>` / `vat unblock <id>`: mark a task as waiting on
+  another, or clear that.
+- `vat done <id>`: finish the task. This deletes the bullet and its item file,
+  and unblocks tasks that were waiting on it.
+
+`vat start` needs your name set once: `vat config set user.name <name>`.
+VAT never runs git, so commit backlog changes yourself.
+````
+
 ### `vat config get <key>`
 
 Supported keys: `user.name`, `project.id`, `sync.max_title_length`. Print the value to stdout and exit 0. For `user.name` and `project.id`, print nothing (exit 0) if unset. For `sync.max_title_length`, print the effective value — `120` when unset.
@@ -454,6 +516,7 @@ Exactly these — never anything else:
 - `backlog/.used-ids`
 - `backlog/vat.toml`
 - `backlog/README.md` (init only)
+- `AGENTS.md` / `CLAUDE.md` in the project root (init only, only to append the agent-instructions section, only after the user agrees)
 - `~/.config/vat/config.toml` (or `$XDG_CONFIG_HOME/vat/config.toml`)
 
 ## Output

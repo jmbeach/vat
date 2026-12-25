@@ -195,12 +195,8 @@ fn version_flags_print_crate_version() {
 fn init_failure_renders_with_error_prefix() {
     let w = World::new();
     w.vat_ok(&["init", "abc"]);
-    let out = w.vat(&["init", "abc"]);
-    assert_error(
-        &out,
-        1,
-        "error: backlog/ already exists; vat is initialized",
-    );
+    let out = w.vat(&["init", "xyz"]);
+    assert_error(&out, 1, "error: backlog/ already exists with prefix abc");
 }
 
 // @spec CLI-ERR-001, CLI-ERR-002

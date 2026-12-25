@@ -11,7 +11,7 @@ The binary is the primary distribution, but a coding agent often cannot run it �
 Two principles govern the skill:
 
 1. **Fidelity to the specs, not to the binary's code.** The skill implements the same EARS specs (`FMT-*`, `SYNC-*`, `CMD-*`) the binary does. For any input it processes without running the atomic claim loop, it produces file state byte-identical to the binary's. The skill is prose: its fidelity to the shared `FMT-*`/`SYNC-*`/`CMD-*` specs is covered by the binary's Rust suite citing the same spec IDs, and its own (`SKILL-*`) behavior is exercised by scenario evals in [`.agents/skills/vat/evals/evals.json`](../../.agents/skills/vat/evals/evals.json), run with the skill-creator harness.
-2. **Never write outside the VAT file set.** The skill's `allowed-tools` are `Read, Write, Edit, Bash`. `Bash` exists for `git`, which the skill runs only when operating a nested-repo backlog. The skill mutates exactly the VAT-owned files and runs `git` only inside `backlog/`; it touches nothing else in the working tree.
+2. **Never write outside the VAT file set.** The skill's `allowed-tools` are `Read, Write, Edit, Bash`. `Bash` exists for `git`, which the skill runs only when operating a nested-repo backlog. The skill mutates exactly the VAT-owned files and runs `git` only inside `backlog/`. The one exception is `init`, which may append the agent-instructions section to the project's `AGENTS.md` / `CLAUDE.md` after the user agrees; the skill leaves that change uncommitted for the user.
 
 ## Implementation surface
 
@@ -35,6 +35,15 @@ This is a substitution of the **local mutation step only**. The binary is git-ag
 
 The fidelity contract (`SKILL-IMPL-001`) makes this substitution safe: because prose and binary both target the same shared specs, the loop's correctness arguments (first-push-wins, reset-and-re-decide on contention, the no-op short-circuit) hold identically no matter which produced the bytes.
 
+### `init` and the agent-instructions offer
+
+`init` follows [commands LLD § Agent instructions](./commands.md#agent-instructions) with one difference: the skill asks the question itself, because an agent's shell is not a terminal and the binary would skip its prompt.
+
+- If the user already said whether they want the section, use that answer. Otherwise, if neither file contains the marker, ask.
+- If nobody is available to answer, don't add it, and say so.
+- **Binary installed** → pass the answer as `--agent-instructions` or `--no-agent-instructions`, still a single invocation. If the binary is too old to know the flags (usage error, exit 2), run plain `vat init [<prefix>]` when `backlog/` does not exist, then append the section by the prose procedure.
+- **Binary absent** → follow the prose procedure. `SKILL.md` carries the section text verbatim; a test compares it with the binary's template so the two copies cannot drift.
+
 ## Detecting a nested-repo backlog
 
 A `backlog/` is sometimes its own git repository — a submodule, or a standalone clone an agent pulls — rather than being tracked by the outer project repo. The binary is unaware of the distinction: it edits the markdown either way and leaves git to the collaborator. The skill is the only implementation that looks, and it looks purely at filesystem layout, with no config flag:
@@ -42,7 +51,7 @@ A `backlog/` is sometimes its own git repository — a submodule, or a standalon
 - **No `backlog/.git`** — the backlog is tracked by the outer project repo. The skill edits files in place and does no git; concurrency is the outer repo's git merge, byte-for-byte as the binary behaves.
 - **`backlog/.git` exists** — the backlog is its own repository. The skill runs every mutating command through the atomic claim loop below, because an autonomous agent has no human to commit, push, and resolve a rejected push by hand.
 
-Detection is a single test for `backlog/.git` (a directory, or a file in the submodule/worktree case). Non-mutating commands (`config get`, and `init`, which runs before any `backlog/` exists) never enter the loop.
+Detection is a single test for `backlog/.git` (a directory, or a file in the submodule/worktree case). Non-mutating commands (`config get`, and `init`, which either runs before any `backlog/` exists or changes nothing inside it) never enter the loop.
 
 ## The atomic claim loop (nested-repo backlogs)
 

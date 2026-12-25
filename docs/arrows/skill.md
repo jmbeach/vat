@@ -15,7 +15,7 @@ The `vat` skill — prose implementation of VAT for zero-install agents, nested-
 - docs/llds/skill.md
 
 ### EARS
-- docs/specs/skill-specs.md (37 active specs: 37 verified; 0 unverified; 0 deferred)
+- docs/specs/skill-specs.md (43 active specs: 43 implemented; SKILL-INIT-001 to 004 and 006 have evals 16–18, not yet run; 0 deferred)
 
 ### Tests
 - .agents/skills/vat/evals/evals.json (scenario evals covering SKILL-* behaviors, run with the skill-creator harness)
@@ -38,13 +38,14 @@ The `vat` skill — prose implementation of VAT for zero-install agents, nested-
 |----------|----------|-------------|----------|------|
 | Binary-first delegation | SKILL-BIN-001 to 005 | 5 | 0 | 0 |
 | Fidelity and file boundary | SKILL-IMPL-001 to 002 | 2 | 0 | 0 |
+| `init` and agent instructions | SKILL-INIT-001 to 006 | 6 | 0 | 0 |
 | Nested-repo detection | SKILL-DETECT-001 to 004 | 4 | 0 | 0 |
 | Atomicity guard | SKILL-GUARD-001 to 005 | 5 | 0 | 0 |
 | Atomic claim loop | SKILL-LOOP-001 to 010 | 10 | 0 | 0 |
 | Terminal preconditions | SKILL-TERM-001 to 008 | 8 | 0 | 0 |
 | Project-config sets (single push) | SKILL-CFG-001 to 003 | 3 | 0 | 0 |
 
-**Summary:** 37 of 37 specs verified; 0 deferred; 0 unverified.
+**Summary:** 43 of 43 specs implemented; 0 deferred. SKILL-INIT-* evals not yet run.
 
 ## Key Findings
 
