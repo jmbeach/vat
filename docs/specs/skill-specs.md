@@ -25,7 +25,7 @@ Status: `[x]` implemented, `[ ]` active gap, `[D]` deferred.
 - [x] **SKILL-INIT-002** — If no user is available to answer, then the skill shall not add the section and shall report that it was not added.
 - [x] **SKILL-INIT-003** — When the `vat` binary is available, the skill shall pass the answer as `--agent-instructions` or `--no-agent-instructions`.
 - [x] **SKILL-INIT-004** — If the binary rejects those flags as a usage error, then the skill shall run `vat init [<prefix>]` without them only when `backlog/` does not exist, and shall add the section, if wanted, by the prose procedure. This and SKILL-INIT-009 are the only exceptions to SKILL-BIN-002's single invocation.
-- [x] **SKILL-INIT-005** — `SKILL.md` shall contain the agent-instructions template text verbatim.
+- [x] **SKILL-INIT-005** — `SKILL.md` shall contain the agent-instructions template text and the `backlog/README.md` template text (CMD-INIT-006) verbatim.
 - [x] **SKILL-INIT-006** — The skill shall leave its changes to agent files uncommitted.
 - [x] **SKILL-INIT-007** — When running `init` and `vat.toml` has a repairable problem (CMD-INIT-023), the skill shall tell the user the problem and the prefix it would use, and shall repair only if the user agrees or has already asked for the repair.
 - [x] **SKILL-INIT-008** — If no user is available to answer, then the skill shall not repair `vat.toml` and shall report the problem.

@@ -408,32 +408,54 @@ The only command that mutates the structure of `backlog.md`. Idempotent.
    - `backlog/README.md` from the template below.
 5. Add the agent-instructions section if the user wants it (below). Settle the answer before writing anything in step 4.
 
-**`backlog/README.md` template** (substitute `<prefix>`):
+**`backlog/README.md` template** (an exact copy of the binary's `src/templates/README.md.tmpl`; a test compares them). Substitute every `{prefix}` with the project prefix and write the rest exactly as it is:
 
-```markdown
+````markdown
 # Backlog
 
-This directory is managed by [VAT](https://github.com/) (Versioned Addressable Tasks) — a tiny tool for capturing tasks as plain markdown.
+This directory is managed by **VAT** (Versioned Addressable Tasks) — a tiny
+command-line tool for capturing a project's backlog as plain markdown, kept
+right next to the code.
+
+## Install
+
+```sh
+cargo install --git https://github.com/jmbeach/vat
+```
+
+Tagged releases also carry prebuilt binaries — see the
+[Releases page](https://github.com/jmbeach/vat/releases).
 
 ## Files
 
-- `backlog.md` — the flat list of tasks. Jot bullets here as you think of them.
-- `vat.toml` — project config (the 3-char ID prefix for this repo: `<prefix>`).
-- `.used-ids` — tombstone list of every ID ever issued. Committed. Don't hand-edit.
-- `items/<id>.md` — per-task notes; created when a task has notes, deleted when the task is `done`.
+- `backlog.md` — the flat list of tasks. Jot one-line `-` bullets here as you
+  think of them; `vat sync` later gives each a stable ID.
+- `vat.toml` — project config. Holds the 3-char ID prefix for this repo:
+  `{prefix}`.
+- `.used-ids` — tombstone list of every ID ever issued. Committed so a deleted
+  task's ID is never handed out again. Don't hand-edit.
+- `items/<id>.md` — per-task notes. Created when a task has notes, deleted when
+  the task is marked done.
+- `README.md` — this file. Written once by `vat init`; VAT never reads or
+  rewrites it afterward, so edit or delete it freely.
 
 ## Workflow
 
-1. Type new bullets into `backlog.md`. Keep each bullet a short title — `vat sync` rejects new titles over 120 characters (`[sync] max_title_length` in `vat.toml`) — and put the detail in indented notes:
+1. Jot new bullets into `backlog.md`. Keep each bullet a short title —
+   `vat sync` rejects new titles over 120 characters (`[sync]
+   max_title_length` in `vat.toml`) — and put the detail in indented notes:
+
    ```
    - rewrite the cache layer
        why: the LRU is thrashing on hot keys
    ```
-2. Run `vat sync` to assign IDs and tuck notes into `items/<id>.md`.
-3. Claim a task with `vat start <id>`. Mark it complete with `vat done <id>`.
 
-This README is written once at init time. VAT never reads or rewrites it — feel free to edit or delete.
-```
+2. Run `vat sync` to assign each new bullet a stable ID (e.g. `{prefix}-7k2`)
+   and tuck any indented notes into `items/<id>.md`.
+3. Claim a task with `vat start {prefix}-7k2`.
+4. Finish it with `vat done {prefix}-7k2` — the bullet is removed from
+   `backlog.md` and its ID is tombstoned in `.used-ids`.
+````
 
 This README is written once at init and never read or rewritten by VAT after that.
 

@@ -42,7 +42,7 @@ The fidelity contract (`SKILL-IMPL-001`) makes this substitution safe: because p
 - If the user already said whether they want the section, use that answer. Otherwise, if neither file contains the marker, ask.
 - If nobody is available to answer, don't add it, and say so.
 - **Binary installed** → pass the answer as `--agent-instructions` or `--no-agent-instructions`, still a single invocation. If the binary is too old to know the flags (usage error, exit 2), run plain `vat init [<prefix>]` when `backlog/` does not exist, then append the section by the prose procedure.
-- **Binary absent** → follow the prose procedure. `SKILL.md` carries the section text verbatim; a test compares it with the binary's template so the two copies cannot drift.
+- **Binary absent** → follow the prose procedure. `SKILL.md` carries the section text and the `backlog/README.md` text verbatim; a test compares them with the binary's templates so the copies cannot drift.
 
 ### `init` and the vat.toml repair
 

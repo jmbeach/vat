@@ -15,7 +15,7 @@ The `vat` skill — prose implementation of VAT for zero-install agents, nested-
 - docs/llds/skill.md
 
 ### EARS
-- docs/specs/skill-specs.md (47 active specs: 47 implemented; SKILL-INIT-001 to 004 and 006 to 010 have evals 16–20, not yet run; 0 deferred)
+- docs/specs/skill-specs.md (47 active specs: 47 implemented; SKILL-INIT-001 to 004 and 006 to 010 have evals 16–20, all passing 2026-12-27; 0 deferred)
 
 ### Tests
 - .agents/skills/vat/evals/evals.json (scenario evals covering SKILL-* behaviors, run with the skill-creator harness)
@@ -45,7 +45,7 @@ The `vat` skill — prose implementation of VAT for zero-install agents, nested-
 | Terminal preconditions | SKILL-TERM-001 to 008 | 8 | 0 | 0 |
 | Project-config sets (single push) | SKILL-CFG-001 to 003 | 3 | 0 | 0 |
 
-**Summary:** 47 of 47 specs implemented; 0 deferred. SKILL-INIT-* evals not yet run.
+**Summary:** 47 of 47 specs implemented; 0 deferred. Evals 16–20 (SKILL-INIT-*) last run 2026-12-27, with and without the binary (18: old binary only): all pass.
 
 ## Key Findings
 
