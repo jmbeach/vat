@@ -44,6 +44,16 @@ The fidelity contract (`SKILL-IMPL-001`) makes this substitution safe: because p
 - **Binary installed** → pass the answer as `--agent-instructions` or `--no-agent-instructions`, still a single invocation. If the binary is too old to know the flags (usage error, exit 2), run plain `vat init [<prefix>]` when `backlog/` does not exist, then append the section by the prose procedure.
 - **Binary absent** → follow the prose procedure. `SKILL.md` carries the section text verbatim; a test compares it with the binary's template so the two copies cannot drift.
 
+### `init` and the vat.toml repair
+
+`init` follows [commands LLD § Repairing vat.toml](./commands.md#repairing-vattoml). As with the agent instructions, the skill asks the question itself, naming the problem and the prefix, and writes nothing without a yes.
+
+- **Binary installed** → after a yes, run `vat init [<prefix>] --yes`, adding `--agent-instructions` if the user also wants the section. If the binary is too old to know `--yes` (usage error, exit 2), repair by the prose procedure.
+- **Binary absent** → write `vat.toml` by the prose procedure.
+- **No one to ask** → don't repair; report the problem.
+
+The repaired `vat.toml` is left uncommitted, even in a nested repo, and the skill tells the user so: until it is committed, the clean-tree guard keeps other commands from auto-pushing.
+
 ## Detecting a nested-repo backlog
 
 A `backlog/` is sometimes its own git repository — a submodule, or a standalone clone an agent pulls — rather than being tracked by the outer project repo. The binary is unaware of the distinction: it edits the markdown either way and leaves git to the collaborator. The skill is the only implementation that looks, and it looks purely at filesystem layout, with no config flag:
@@ -51,7 +61,7 @@ A `backlog/` is sometimes its own git repository — a submodule, or a standalon
 - **No `backlog/.git`** — the backlog is tracked by the outer project repo. The skill edits files in place and does no git; concurrency is the outer repo's git merge, byte-for-byte as the binary behaves.
 - **`backlog/.git` exists** — the backlog is its own repository. The skill runs every mutating command through the atomic claim loop below, because an autonomous agent has no human to commit, push, and resolve a rejected push by hand.
 
-Detection is a single test for `backlog/.git` (a directory, or a file in the submodule/worktree case). Non-mutating commands (`config get`, and `init`, which either runs before any `backlog/` exists or changes nothing inside it) never enter the loop.
+Detection is a single test for `backlog/.git` (a directory, or a file in the submodule/worktree case). Non-mutating commands (`config get`) and `init` (which runs before any `backlog/` exists, or changes at most a broken `vat.toml`) never enter the loop.
 
 ## The atomic claim loop (nested-repo backlogs)
 

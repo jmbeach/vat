@@ -134,6 +134,29 @@ pub(crate) fn load(path: &Path) -> Result<ProjectConfig, ConfigError> {
     }
 }
 
+/// The config at `path` with `project.id` set to `id` and everything else kept,
+/// or a fresh one if there is no file. Fails if any other fault remains. Never
+/// writes.
+// @spec CMD-INIT-023, CMD-INIT-032, FMT-CFG-003
+pub(crate) fn load_with_project_id(path: &Path, id: &str) -> Result<ProjectConfig, ConfigError> {
+    let contents = match std::fs::read_to_string(path) {
+        Ok(contents) => contents,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return ProjectConfig::new(id),
+        Err(e) => return Err(ConfigError::Io(e)),
+    };
+    let mut document: Value = contents
+        .parse()
+        .map_err(|e: toml::de::Error| ConfigError::Parse(e.to_string()))?;
+    let project_id = validate_and_normalize(id)?;
+    write_project_id(&mut document, &project_id);
+    let max_title_length = read_max_title_length(&document)?;
+    Ok(ProjectConfig {
+        document,
+        project_id,
+        max_title_length,
+    })
+}
+
 // @spec FMT-CFG-001, FMT-CFG-002, FMT-CFG-003, FMT-CFG-004, FMT-CFG-005
 pub(crate) fn parse(input: &str) -> Result<ProjectConfig, ConfigError> {
     let document: Value = input

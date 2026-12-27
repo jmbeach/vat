@@ -122,7 +122,7 @@ name = "jared"
 
 | Command | Effect |
 |---|---|
-| `vat init` | Create `backlog/`, prompt for project prefix, write `vat.toml` and an empty `backlog.md`. Offer to add agent instructions to the project's `AGENTS.md` / `CLAUDE.md` (Decision #8). |
+| `vat init` | Create `backlog/`, prompt for project prefix, write `vat.toml` and an empty `backlog.md`. Offer to add agent instructions to the project's `AGENTS.md` / `CLAUDE.md` (Decision #8). In an existing backlog, offer to repair a missing or invalid `vat.toml` (Decision #9). |
 | `vat sync` | Scan `backlog.md`. Assign IDs to bullets that lack them. Move notes-under-bullet into `items/<id>.md` (creating or appending). Normalize marker order. Rejects new bullets whose title exceeds `[sync].max_title_length`. Does not touch dangling `[blocked-by:X]` references. |
 | `vat start <id>` | Add `[in-progress] [by:<user>]` to the matching bullet. Refuses if either marker is already present. |
 | `vat block <id> <blocker-id>` | Add `[blocked-by:<blocker-id>]` to the bullet. |
@@ -195,10 +195,25 @@ An agent working in a repo only follows VAT's conventions if something in its co
 
 These files belong to the user, and they are the only project files VAT writes outside `backlog/`. So VAT asks first, writes nothing there without an explicit yes, and only ever adds its own section, leaving existing content untouched.
 
-Re-running `vat init` in an initialized project makes the same offer if the section is missing, so existing projects can adopt it. A re-run never changes anything under `backlog/`. When no one can answer the prompt, VAT skips the section unless a flag answered in advance. The skill makes the same offer when it runs `init` itself.
+Re-running `vat init` in an initialized project makes the same offer if the section is missing, so existing projects can adopt it. A re-run changes nothing under `backlog/` unless the user accepts a repair of `vat.toml` (Decision #9). When no one can answer the prompt, VAT skips the section unless a flag answered in advance. The skill makes the same offer when it runs `init` itself.
 
 **Consequence:** Agents can use the backlog correctly without the `vat` skill installed.
 **Consequence:** The section is a snapshot. If the project later changes `[sync].max_title_length`, or a VAT upgrade changes behavior, the user updates the text by hand.
+
+### 9. A broken `vat.toml` is repaired only with consent
+
+Every command needs `backlog/vat.toml`, so a project where it is missing or invalid is stuck. When `vat init` finds an existing `backlog/` in that state, it says what is wrong and offers to repair the file, instead of only telling the user to fix it by hand.
+
+- **Nothing is written without consent.** Consent is accepting the prompt, whose default is yes because the repair is narrow and the prefix comes from existing IDs, or passing `--yes`. Declining leaves every file as it was and reports the original problem as an error.
+- **Only `vat.toml` is touched.** Repair never edits `backlog.md`, `.used-ids`, or `items/`.
+- **Existing IDs decide the prefix.** A repaired `project.id` must match the IDs already in `backlog.md` and `.used-ids`; a different prefix would orphan them, which is why `config set project.id` refuses it too. When those IDs all share one prefix, VAT infers it and asks once for confirmation.
+- **Some problems are left for the user to fix.** If the file is not valid TOML, its other settings can't be read reliably and replacing it could lose them. If `[sync].max_title_length` is invalid, resetting it would discard the value the user meant. The error says what to fix.
+- **Unattended runs opt in with `--yes`.** `vat init --yes` never prompts and takes the default answer to every question, on a first run or a re-run: repair `vat.toml`, and don't add agent instructions. Without it, a run that needs a repair and has no one to ask fails and writes nothing.
+- **Other commands do not repair.** They keep failing with a pointer to `vat init`, so there is one place where config is recreated.
+
+The skill makes the same offer when it runs `init` itself.
+
+**Consequence:** Recovering from a lost or mistyped config takes one command, without knowing the file's format.
 
 ## Trade-offs explicitly considered
 

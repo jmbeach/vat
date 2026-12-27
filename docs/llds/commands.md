@@ -18,7 +18,17 @@ After mutation, the helper serializes the parsed region back through the same em
 
 ## `vat init`
 
-Usage: `vat init [<prefix>] [--agent-instructions | --no-agent-instructions]`.
+Usage: `vat init [<prefix>] [-y | --yes] [--agent-instructions | --no-agent-instructions]`.
+
+`--yes` accepts the defaults: `init` never prompts and takes the default answer to every question. It works the same on a first run and a re-run.
+
+| Question | Default |
+|---|---|
+| Repair a broken `vat.toml`? | yes |
+| Add agent instructions? | no; `--agent-instructions` still adds them |
+| Project prefix | the one existing IDs use; otherwise none, so it must be given as an argument |
+
+With `--yes`, when a prefix is needed and has no default, error (exit 1): ``no project prefix given; run `vat init <prefix> --yes` ``. Nothing is written.
 
 1. If `backlog/` exists, this is a **re-run**: skip steps 2–4 and follow [§ Re-running init](#re-running-init).
 2. Determine project prefix: argument (`vat init <prefix>`) takes precedence; otherwise prompt interactively.
@@ -60,8 +70,8 @@ Usage: `vat init [<prefix>] [--agent-instructions | --no-agent-instructions]`.
 
 **Whether to write:**
 
-1. `--agent-instructions` → write, no prompt.
-2. `--no-agent-instructions` → don't write, no prompt. Passing both flags is a usage error.
+1. `--agent-instructions` → write, no prompt, with or without `--yes`.
+2. `--no-agent-instructions` or `--yes` → don't write, no prompt, no note. Passing both `--agent-instructions` and `--no-agent-instructions` is a usage error.
 3. No flag, and stdin and stdout are both terminals → prompt once, naming every target: `Add instructions for coding agents to AGENTS.md? [y/N] ` (or `... to AGENTS.md and CLAUDE.md? [y/N] `). Only `y` or `yes` (any case, surrounding whitespace ignored) means yes; Enter, end of input, or anything else means no.
 4. No flag, otherwise → don't write, no prompt. Print to stderr: `note: agent instructions not added; run vat init --agent-instructions to add them`.
 
@@ -110,16 +120,60 @@ VAT never runs git, so commit backlog changes yourself.
 
 ### Re-running init
 
-When `backlog/` already exists, `vat init` changes nothing inside it:
+When `backlog/` already exists, `vat init` changes nothing inside it except, with consent, a broken `vat.toml`:
 
-1. Load `backlog/vat.toml`. If it is missing or invalid, the directory is not a usable VAT backlog. Error: `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand`, followed by the specific problem (exit 1). The problem text drops its usual ``run `vat init` `` pointer, since that is the command that just failed. Offering to repair the file is a possible follow-up. A file IO failure while reading `vat.toml` is an internal error instead (exit 2).
-2. If a prefix was given and differs from `project.id` (case-insensitive), error: `backlog/ already exists with prefix <id>` (exit 1). The prefix is never prompted for.
+1. Load `backlog/vat.toml`. If it is missing or invalid, follow [§ Repairing vat.toml](#repairing-vattoml). A file IO failure while reading `vat.toml` is an internal error instead (exit 2).
+2. If a prefix was given and differs from `project.id` (case-insensitive), error: `backlog/ already exists with prefix <id>` (exit 1). A valid `project.id` is never prompted for.
 3. Offer the agent-instructions section as above.
 4. Print `backlog/ already initialized with prefix <id>` and exit 0.
 
+### Repairing vat.toml
+
+**What can be repaired.** Only a missing file or a missing or invalid `project.id`:
+
+| Problem | Repair |
+|---|---|
+| File missing | create it with just `[project] id` |
+| `[project]` missing or not a table; `id` missing, not a string, or not a valid prefix | set `project.id`, keeping every other section and key (FMT-CFG-003) |
+| Not valid TOML | none |
+| `[sync].max_title_length` invalid, or `[sync]` not a table | none, even if `project.id` is also broken |
+| `backlog/backlog.md` missing | none: the directory is not recognizably a VAT backlog |
+
+When there is no repair, error (exit 1): `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand: <problem>`. `<problem>` drops its usual ``run `vat init` `` pointer, since that is the command that just failed.
+
+Setting `project.id` re-serializes the file, so comments and formatting are not kept, as with `vat config set`.
+
+**Which prefix.** Collect the prefixes of every ID in `backlog.md`'s parsed region and in `.used-ids` (absent counts as empty). A `backlog.md` with an unsupported version, or a malformed `.used-ids`, aborts with its usual error.
+
+| Prefixes in use | No argument | `vat init <prefix>` |
+|---|---|---|
+| One | use it | must match (ignoring case), else `backlog/ already exists with prefix <id>` |
+| Several | error: ``existing IDs use more than one prefix (bar, foo); run `vat init <prefix>` with the one to use`` | must be one of them, else the same error |
+| None | ask, as in a first init (with `--yes`, the error above) | use it, once validated |
+
+These errors exit 1 and write nothing.
+
+**Consent.** With `--yes`, repair without asking. Otherwise, if stdin and stdout are both terminals, print the problem and ask once:
+
+```
+backlog/vat.toml not found.
+Recreate it with prefix vat (from existing IDs)? [Y/n]
+```
+
+```
+backlog/vat.toml [project].id must be a string.
+Set project.id to vat (from existing IDs)? [Y/n]
+```
+
+`(from existing IDs)` appears only when the prefix was inferred. Enter, `y`, or `yes` (any case, surrounding whitespace ignored) means yes; end of input or anything else means no. Declining gives the "fix it by hand" error above and skips the agent-instructions question.
+
+If no one can answer and `--yes` was not given, ask nothing, not even the prefix. Error (exit 1): ``backlog/ already exists but its vat.toml is missing or invalid: <problem>; run `vat init --yes` to repair it``.
+
+**Then** continue with the re-run steps using the repaired config. Every question, including the agent-instructions one, is settled before the first write.
+
 ### Output and failure
 
-On success stdout carries the init (or already-initialized) line and, if the section was written, `added agent instructions to <file>` for each file written. All are printed only once all writes have succeeded. If writing the section fails, a newly created `backlog/` is kept, since it is complete and valid; the error names the file and exits 2, and re-running `vat init` makes the offer again.
+On success stdout carries `repaired backlog/vat.toml` if it was repaired, then the init (or already-initialized) line and, if the section was written, `added agent instructions to <file>` for each file written. All are printed only once all writes have succeeded. If writing the section fails, a newly created `backlog/` is kept, since it is complete and valid; the error names the file and exits 2, and re-running `vat init` makes the offer again. A completed `vat.toml` repair is kept in the same way.
 
 ## `vat start <id>`
 
@@ -175,9 +229,9 @@ Reuses the shared parse-mutate-emit machinery wired into `sync` by vat-v3k — `
 
 - **`vat done` on a blocked task is allowed.** No warning. The user accepted the work was done; the blocker arrow is removed by the auto-unblock pass anyway.
 - **No cycle detection in `vat block`.** A → blocked-by → B → blocked-by → A is allowed. Markers are visible in the file; humans will notice. Detection can be added later.
-- **`vat init` never adopts or repairs an existing `backlog/`.** A re-run only offers the agent instructions. Users with an existing `backlog.md` can hand-create `vat.toml` and `.used-ids`.
+- **`vat init` repairs only `vat.toml`.** It does not recreate a missing `backlog.md`, `.used-ids`, or `README.md` in an existing `backlog/`.
 - **No file locking.** Two `vat` processes racing on the same repo can clobber each other's writes — same risk as two editors saving the same file. Resolution is post-hoc via git.
-- **No `--force`, `--dry-run`, or other flags that override an invariant.** (`vat init`'s agent-instructions flags answer a prompt; they override nothing.) Commands either succeed or refuse; users wanting to override invariants edit the underlying files by hand.
+- **No `--force`, `--dry-run`, or other flags that override an invariant.** (`vat init`'s `--yes` and agent-instructions flags answer prompts; they override nothing.) Commands either succeed or refuse; users wanting to override invariants edit the underlying files by hand.
 
 ## Exit codes
 
@@ -188,6 +242,8 @@ Reuses the shared parse-mutate-emit machinery wired into `sync` by vat-v3k — `
 ## Decisions & alternatives
 
 - **A re-run of `vat init` succeeds instead of erroring.** It is how existing projects get the agent instructions, and it fits the HLD goal that commands are safe to repeat. Considered a separate `vat agents` command (another command to learn for a one-time step). Scripts that relied on a second `vat init` failing will see exit 0.
+- **`--yes` accepts defaults, as in `npm init -y`.** One flag covers unattended runs, including any question `init` gains later. Considered a repair-specific flag (`--repair`, `--fix`; solves one question only) and answering yes to everything (would edit the user's `AGENTS.md` unasked).
+- **Repair defaults to yes, agent instructions to no.** Repair restores a VAT-owned file the project can't work without; the agent instructions edit a file that belongs to the user.
 - **Separate `AGENTS.md` and `CLAUDE.md` each get a copy.** Every agent sees the instructions whichever file it reads. The cost is two copies the user keeps in step; considered `AGENTS.md` only, which agents that read only `CLAUDE.md` would miss. Once either file has the marker nothing more is offered, so a user who deliberately keeps one copy is not asked again.
 - **Agent instructions are detected by marker, never updated.** Considered replacing the section between start and end markers on re-run; rejected because it would overwrite the user's edits to their own file.
 - **Single blocker per task.** v1 supports one `[blocked-by:...]` marker. Multiple blockers were considered but add complexity to both the marker parser and the `done` auto-unblock pass with little benefit at this scale. Can be lifted later.

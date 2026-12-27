@@ -67,7 +67,7 @@ command -v vat
 | `block <id> <blocker-id>` | `vat block <id> <blocker-id>` |
 | `unblock <id>` | `vat unblock <id>` |
 | `done <id>` | `vat done <id>` |
-| `init [<prefix>]` | `vat init [<prefix>] --agent-instructions` or `--no-agent-instructions` — settle which first, see [§ Agent instructions](#agent-instructions-init-only) |
+| `init [<prefix>]` | `vat init [<prefix>] --agent-instructions` or `--no-agent-instructions` — settle which first, see [§ Agent instructions](#agent-instructions-init-only). Add `--yes` only for an agreed repair, see [§ Repairing vat.toml](#repairing-vattoml-init-only) |
 | `config get <key>` | `vat config get <key>` |
 | `config set <key> <value>` | `vat config set <key> <value>` |
 
@@ -207,7 +207,7 @@ VAT's state is plain markdown, so normally you just edit files and leave git to 
 - **Absent** → ordinary backlog. Apply the change in place using the binary if installed (§ Binary-first delegation), and run no git.
 - **Present** (a directory, or a *file* in the submodule/worktree case) → nested-repo backlog. Run the command through the machinery below. **All `git` runs from inside `backlog/`** (`git -C backlog ...`).
 
-Non-mutating commands (`config get`, and `init`, which runs before `backlog/` exists) never run git, regardless. The **claim-loop commands** are `sync`, `start`, `block`, `unblock`, `done`; the **project-config sets** (`config set project.id`, `config set sync.max_title_length`) are handled separately (single push — end of this section).
+Non-mutating commands (`config get`) and `init` (which runs before `backlog/` exists, or changes at most a broken `vat.toml`) never run git, regardless. The **claim-loop commands** are `sync`, `start`, `block`, `unblock`, `done`; the **project-config sets** (`config set project.id`, `config set sync.max_title_length`) are handled separately (single push — end of this section).
 
 ### The atomicity guard (evaluate once, at entry)
 
@@ -390,8 +390,8 @@ The only command that mutates the structure of `backlog.md`. Idempotent.
 
 ### `vat init [<prefix>]`
 
-1. If `backlog/` exists, this is a re-run. Change nothing inside `backlog/` and never ask for a prefix:
-   - `backlog/vat.toml` missing or invalid → error `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand: <problem>`.
+1. If `backlog/` exists, this is a re-run. Change nothing inside `backlog/` except a broken `vat.toml`:
+   - `backlog/vat.toml` missing or invalid → offer to repair it (see [§ Repairing vat.toml](#repairing-vattoml-init-only)), then continue as below.
    - A prefix was given and differs from `project.id` (ignoring case) → error `backlog/ already exists with prefix <id>`.
    - Otherwise skip to step 5, then report `backlog/ already initialized with prefix <id>`.
 2. Resolve prefix: argument takes precedence; otherwise prompt the user.
@@ -436,6 +436,21 @@ This README is written once at init time. VAT never reads or rewrites it — fee
 ```
 
 This README is written once at init and never read or rewritten by VAT after that.
+
+#### Repairing vat.toml (`init` only)
+
+Repair needs the user's agreement. **Ask the user yourself**, even when delegating: your shell is not a terminal, so the binary would fail instead of asking.
+
+1. Decide whether it can be repaired. It can when `backlog/backlog.md` exists and either `vat.toml` is missing, or it is valid TOML whose only fault is `project.id` (`[project]` missing or not a table; `id` missing, not a string, or not a valid prefix). Anything else — invalid TOML, a bad `[sync]`, no `backlog.md` — is not repairable: error `backlog/ already exists but its vat.toml is missing or invalid; fix it by hand: <problem>`, and write nothing.
+2. Choose the prefix. Collect the distinct prefixes of the ids on bullets in the parsed region of `backlog.md` and in `.used-ids` (missing counts as empty). Ignore ids in notes, titles, and freeform text.
+   - **One** → use it. A supplied prefix that differs → error `backlog/ already exists with prefix <id>`.
+   - **Several** → a supplied prefix must be one of them. Otherwise error ``existing IDs use more than one prefix (<a>, <b>); run `vat init <prefix>` with the one to use``.
+   - **None** → use the supplied prefix, or ask for one. Validate it as in step 3 above.
+3. Unless the user already asked for this repair, tell them the problem and the prefix, and ask: `Recreate backlog/vat.toml with prefix <prefix>?` If they decline, or nobody is available to answer, write nothing and report the problem.
+4. Once agreed:
+   - **Binary installed** → `vat init [<prefix>] --yes`, adding `--agent-instructions` if they also want that section (`--yes` alone does not add it). If it rejects `--yes` as an unexpected argument (exit 2), repair by hand as below.
+   - **Binary absent** → set `project.id` in `vat.toml`, creating the file if missing and keeping every other section and key. Touch nothing else in `backlog/`. Report `repaired backlog/vat.toml`.
+5. Leave `vat.toml` uncommitted, even in a nested repo, and tell the user to commit it. Until they do, the atomicity guard keeps later commands from pushing.
 
 #### Agent instructions (`init` only)
 

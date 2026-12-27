@@ -1,14 +1,20 @@
 // @spec CMD-INIT-001, CMD-INIT-002, CMD-INIT-004, CMD-INIT-005, CMD-INIT-006, CMD-INIT-007, CMD-INIT-008, CMD-INIT-009, FMT-FM-005
+// @spec CMD-INIT-023, CMD-INIT-024, CMD-INIT-025, CMD-INIT-026, CMD-INIT-027, CMD-INIT-028, CMD-INIT-032
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
+use crate::backlog_file::{BacklogFile, ParsedRegion, UnsupportedVersion, check_version};
+use crate::bullet::Bullet;
 use crate::file_io;
+use crate::prefix;
 use crate::project_config::{self, ConfigError, ProjectConfig};
 use crate::readme_template;
+use crate::tombstone::{self, TombstoneError};
 
 #[derive(Debug, Error)]
 pub(crate) enum InitError {
@@ -16,42 +22,192 @@ pub(crate) enum InitError {
         "backlog/ already exists but its vat.toml is missing or invalid; fix it by hand: {problem}"
     )]
     UnusableBacklog { problem: String },
+    #[error(
+        "backlog/ already exists but its vat.toml is missing or invalid: {problem}; run `vat init --yes` to repair it"
+    )]
+    RepairNeedsConsent { problem: String },
     #[error("backlog/ already exists with prefix {0}")]
     PrefixMismatch(String),
+    #[error(
+        "existing IDs use more than one prefix ({0}); run `vat init <prefix>` with the one to use"
+    )]
+    SeveralPrefixes(String),
+    #[error("no project prefix given; run `vat init <prefix> --yes`")]
+    NoPrefix,
     #[error("{0}")]
     InvalidPrefix(#[from] ConfigError),
+    #[error("{0}")]
+    Version(#[from] UnsupportedVersion),
+    #[error("{0}")]
+    UsedIds(#[from] TombstoneError),
     #[error("IO error initializing backlog/: {0}")]
     Io(#[from] io::Error),
 }
 
-/// The config of an already-initialized project, or `None` if there is no
-/// `backlog/` yet. Never writes.
+/// What `vat init` found in the project.
+#[derive(Debug)]
+pub(crate) enum Existing {
+    /// No `backlog/` yet.
+    Absent,
+    Ready(ProjectConfig),
+    Repairable(Repair),
+}
+
+/// A `vat.toml` whose only fault is a missing or invalid `project.id`.
+#[derive(Debug)]
+pub(crate) struct Repair {
+    path: PathBuf,
+    problem: String,
+    file_missing: bool,
+    /// The prefix to repair with; `None` if there is nothing to go on.
+    pub(crate) prefix: Option<String>,
+    /// Whether `prefix` came from existing IDs rather than the user.
+    inferred: bool,
+}
+
+impl Repair {
+    /// The repaired config, not yet written.
+    pub(crate) fn config(&self, prefix: &str) -> Result<ProjectConfig, InitError> {
+        Ok(project_config::load_with_project_id(&self.path, prefix)?)
+    }
+
+    // @spec CMD-INIT-032
+    pub(crate) fn write(&self, config: &ProjectConfig) -> Result<(), InitError> {
+        Ok(config.save(&self.path)?)
+    }
+
+    // @spec CMD-INIT-029
+    pub(crate) fn problem_text(&self) -> String {
+        if self.file_missing {
+            "backlog/vat.toml not found.".to_string()
+        } else {
+            format!("backlog/{}.", self.problem)
+        }
+    }
+
+    // @spec CMD-INIT-029
+    pub(crate) fn prompt_text(&self, prefix: &str) -> String {
+        let action = if self.file_missing {
+            "Recreate it with prefix"
+        } else {
+            "Set project.id to"
+        };
+        let origin = if self.inferred {
+            " (from existing IDs)"
+        } else {
+            ""
+        };
+        format!("{action} {prefix}{origin}? [Y/n] ")
+    }
+
+    // @spec CMD-INIT-008
+    pub(crate) fn declined(self) -> InitError {
+        InitError::UnusableBacklog {
+            problem: self.problem,
+        }
+    }
+
+    // @spec CMD-INIT-031
+    pub(crate) fn needs_consent(self) -> InitError {
+        InitError::RepairNeedsConsent {
+            problem: self.problem,
+        }
+    }
+}
+
+/// Look for an already-initialized project under `project_root`, checking the
+/// supplied `prefix` against it. Never writes.
 // @spec CMD-INIT-001, CMD-INIT-008, CMD-INIT-009
-pub(crate) fn load_existing(
+pub(crate) fn find_existing(
     project_root: &Path,
     prefix: Option<&str>,
-) -> Result<Option<ProjectConfig>, InitError> {
+) -> Result<Existing, InitError> {
     let backlog_dir = project_root.join("backlog");
     if !backlog_dir.exists() {
-        return Ok(None);
+        return Ok(Existing::Absent);
     }
-    let config = project_config::load(&backlog_dir.join("vat.toml")).map_err(|e| match e {
-        ConfigError::Io(e) => InitError::Io(e),
-        e => {
-            // The user just ran `vat init`; don't tell them to run it again.
-            let text = e.to_string();
-            let problem = text.strip_suffix("; run `vat init`").unwrap_or(&text);
-            InitError::UnusableBacklog {
-                problem: problem.to_string(),
-            }
-        }
-    })?;
+    let config = match project_config::load(&backlog_dir.join("vat.toml")) {
+        Ok(config) => config,
+        Err(ConfigError::Io(e)) => return Err(InitError::Io(e)),
+        Err(e) => return plan_repair(&backlog_dir, &e, prefix).map(Existing::Repairable),
+    };
     match prefix {
         Some(p) if !p.eq_ignore_ascii_case(config.project_id()) => {
             Err(InitError::PrefixMismatch(config.project_id().to_string()))
         }
-        _ => Ok(Some(config)),
+        _ => Ok(Existing::Ready(config)),
     }
+}
+
+// @spec CMD-INIT-023, CMD-INIT-024, CMD-INIT-025, CMD-INIT-026, CMD-INIT-027, CMD-INIT-028
+fn plan_repair(
+    backlog_dir: &Path,
+    fault: &ConfigError,
+    supplied: Option<&str>,
+) -> Result<Repair, InitError> {
+    let path = backlog_dir.join("vat.toml");
+    let backlog_md = match file_io::read_to_string(backlog_dir.join("backlog.md")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Err(unusable(fault)),
+        Err(e) => return Err(InitError::Io(e)),
+    };
+    // Any valid prefix shows whether a fault other than `project.id` remains.
+    project_config::load_with_project_id(&path, "aaa").map_err(|e| unusable(&e))?;
+
+    let supplied = supplied
+        .map(|p| new_config(p).map(|c| c.project_id().to_string()))
+        .transpose()?;
+    let in_use = prefixes_in_use(&backlog_md, &backlog_dir.join(".used-ids"))?;
+    let mut candidates = in_use.iter();
+    let (prefix, inferred) = match (candidates.next(), candidates.next(), supplied) {
+        (None, _, supplied) => (supplied, false),
+        (Some(_), _, Some(p)) if in_use.contains(&p) => (Some(p), false),
+        (Some(only), None, None) => (Some(only.clone()), true),
+        (Some(only), None, Some(_)) => return Err(InitError::PrefixMismatch(only.clone())),
+        (Some(_), Some(_), _) => {
+            let all: Vec<&str> = in_use.iter().map(String::as_str).collect();
+            return Err(InitError::SeveralPrefixes(all.join(", ")));
+        }
+    };
+    Ok(Repair {
+        path,
+        problem: problem_text(fault),
+        file_missing: matches!(fault, ConfigError::NotFound(_)),
+        prefix,
+        inferred,
+    })
+}
+
+/// The distinct prefixes of the IDs on bullets and in `.used-ids`.
+fn prefixes_in_use(backlog_md: &str, used_ids: &Path) -> Result<BTreeSet<String>, InitError> {
+    let file = BacklogFile::parse(backlog_md);
+    check_version(file.frontmatter())?;
+    let on_bullets = ParsedRegion::parse(file.parsed())
+        .entries
+        .iter()
+        .filter_map(|entry| Bullet::parse(entry.bullet_line).ok()?.id)
+        .collect::<Vec<_>>();
+    Ok(tombstone::read(used_ids)?
+        .iter()
+        .chain(&on_bullets)
+        .filter_map(|id| id.split_once('-'))
+        .filter(|(p, _)| prefix::validate(p).is_ok())
+        .map(|(p, _)| p.to_ascii_lowercase())
+        .collect())
+}
+
+fn unusable(fault: &ConfigError) -> InitError {
+    InitError::UnusableBacklog {
+        problem: problem_text(fault),
+    }
+}
+
+/// The user just ran `vat init`; don't tell them to run it again.
+fn problem_text(fault: &ConfigError) -> String {
+    let text = fault.to_string();
+    text.strip_suffix("; run `vat init`")
+        .unwrap_or(&text)
+        .to_string()
 }
 
 /// Validate `prefix` and build the config for a new backlog.
@@ -112,7 +268,7 @@ mod tests {
 
     /// The new-project path of `vat init <prefix>`, as the dispatcher runs it.
     fn init(root: &Path, prefix: &str) -> Result<String, InitError> {
-        load_existing(root, Some(prefix))?;
+        find_existing(root, Some(prefix))?;
         let config = new_config(prefix)?;
         create(root, &config)?;
         Ok(format!(

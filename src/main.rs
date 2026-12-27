@@ -28,6 +28,8 @@ use std::io::{self, IsTerminal as _, Write as _};
 use clap::{Parser, Subcommand};
 
 use crate::cmd_completions::SupportedShell;
+use crate::cmd_init::{Existing, InitError, Repair};
+use crate::project_config::ProjectConfig;
 
 /// Backlog subdirectory, relative to the current working directory.
 const BACKLOG_DIR: &str = "backlog";
@@ -46,10 +48,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Create backlog/ and offer to add agent instructions
+    /// Create backlog/ or repair its vat.toml, and offer to add agent instructions
     Init {
         /// 3-char alphanumeric project prefix (prompted if omitted)
         prefix: Option<String>,
+        /// Accept the default answer to every question instead of asking
+        #[arg(short, long)]
+        yes: bool,
         /// Add VAT instructions to AGENTS.md / CLAUDE.md without asking
         #[arg(long, conflicts_with = "no_agent_instructions")]
         agent_instructions: bool,
@@ -114,9 +119,10 @@ enum ConfigAction {
 fn main() {
     let cli = Cli::parse();
     match cli.command {
-        // @spec CMD-INIT-013, CMD-INIT-014, CMD-INIT-015
+        // @spec CMD-INIT-013, CMD-INIT-014, CMD-INIT-015, CMD-INIT-035
         Commands::Init {
             prefix,
+            yes,
             agent_instructions,
             no_agent_instructions,
         } => {
@@ -127,7 +133,7 @@ fn main() {
             } else {
                 AgentInstructions::Ask
             };
-            cmd_init(prefix, choice);
+            cmd_init(prefix, choice, yes);
         }
         Commands::Sync => cmd_sync(),
         Commands::Start { id } => cmd_start(&id),
@@ -177,8 +183,8 @@ fn render_error(e: &anyhow::Error) -> String {
     msg
 }
 
-fn cmd_init(prefix: Option<String>, choice: AgentInstructions) {
-    if let Err(e) = init_project(prefix, choice) {
+fn cmd_init(prefix: Option<String>, choice: AgentInstructions, yes: bool) {
+    if let Err(e) = init_project(prefix, choice, yes) {
         fail(&e);
     }
 }
@@ -192,28 +198,47 @@ enum AgentInstructions {
 }
 
 // @spec CMD-INIT-001, CMD-INIT-002, CMD-INIT-003, CMD-INIT-010, CMD-INIT-013, CMD-INIT-014
-// @spec CMD-INIT-017, CMD-INIT-018, CMD-INIT-021, CMD-INIT-022
-fn init_project(prefix: Option<String>, choice: AgentInstructions) -> anyhow::Result<()> {
+// @spec CMD-INIT-017, CMD-INIT-018, CMD-INIT-021, CMD-INIT-022, CMD-INIT-033, CMD-INIT-034
+// @spec CMD-INIT-035, CMD-INIT-036, CMD-INIT-037
+fn init_project(
+    prefix: Option<String>,
+    choice: AgentInstructions,
+    yes: bool,
+) -> anyhow::Result<()> {
     let root = std::path::Path::new(".");
-    let existing = cmd_init::load_existing(root, prefix.as_deref())?;
-    let is_new = existing.is_none();
-    let config = match existing {
-        Some(config) => config,
-        None => cmd_init::new_config(&prefix.unwrap_or_else(prompt_for_prefix))?,
+    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
+    let existing = cmd_init::find_existing(root, prefix.as_deref())?;
+    let is_new = matches!(existing, Existing::Absent);
+    let (config, repair) = match existing {
+        Existing::Ready(config) => (config, None),
+        Existing::Absent => {
+            let prefix = match prefix {
+                Some(prefix) => prefix,
+                None if yes => return Err(InitError::NoPrefix.into()),
+                None => prompt_for_prefix(),
+            };
+            (cmd_init::new_config(&prefix)?, None)
+        }
+        Existing::Repairable(repair) => {
+            let (config, repair) = agree_repair(repair, yes, interactive)?;
+            (config, Some(repair))
+        }
     };
 
     // Settle every question before the first write.
     let targets = agent_instructions::targets(root)?;
-    let interactive = io::stdin().is_terminal() && io::stdout().is_terminal();
     let add = !targets.is_empty()
         && match choice {
             AgentInstructions::Add => true,
             AgentInstructions::Skip => false,
-            AgentInstructions::Ask => interactive && confirm_agent_instructions(&targets),
+            AgentInstructions::Ask => interactive && !yes && confirm_agent_instructions(&targets),
         };
 
     if is_new {
         cmd_init::create(root, &config)?;
+    }
+    if let Some(repair) = &repair {
+        repair.write(&config)?;
     }
     if add {
         let section = agent_instructions::render(config.project_id(), config.max_title_length());
@@ -223,6 +248,9 @@ fn init_project(prefix: Option<String>, choice: AgentInstructions) -> anyhow::Re
     }
 
     // Report only once everything has succeeded (CLI-ERR-002).
+    if repair.is_some() {
+        println!("repaired backlog/vat.toml");
+    }
     let state = if is_new {
         "initialized backlog/"
     } else {
@@ -233,7 +261,11 @@ fn init_project(prefix: Option<String>, choice: AgentInstructions) -> anyhow::Re
         for file in &targets {
             println!("added agent instructions to {file}");
         }
-    } else if !targets.is_empty() && !interactive && matches!(choice, AgentInstructions::Ask) {
+    } else if !targets.is_empty()
+        && !interactive
+        && !yes
+        && matches!(choice, AgentInstructions::Ask)
+    {
         eprintln!(
             "note: agent instructions not added; run vat init --agent-instructions to add them"
         );
@@ -241,13 +273,48 @@ fn init_project(prefix: Option<String>, choice: AgentInstructions) -> anyhow::Re
     Ok(())
 }
 
+/// Settle a repair's prefix and get the user's consent, writing nothing.
+// @spec CMD-INIT-008, CMD-INIT-028, CMD-INIT-029, CMD-INIT-030, CMD-INIT-031, CMD-INIT-037
+fn agree_repair(
+    repair: Repair,
+    yes: bool,
+    interactive: bool,
+) -> Result<(ProjectConfig, Repair), InitError> {
+    if yes {
+        let prefix = repair.prefix.as_deref().ok_or(InitError::NoPrefix)?;
+        return Ok((repair.config(prefix)?, repair));
+    }
+    if !interactive {
+        return Err(repair.needs_consent());
+    }
+    println!("{}", repair.problem_text());
+    let prefix = repair.prefix.clone().unwrap_or_else(prompt_for_prefix);
+    let config = repair.config(&prefix)?;
+    // Enter accepts; end of input does not.
+    let agreed = ask(&repair.prompt_text(config.project_id()))
+        .is_some_and(|answer| answer.trim().is_empty() || agent_instructions::is_yes(&answer));
+    if agreed {
+        Ok((config, repair))
+    } else {
+        Err(repair.declined())
+    }
+}
+
 // @spec CMD-INIT-016
 fn confirm_agent_instructions(targets: &[&str]) -> bool {
-    print!("{}", agent_instructions::prompt_text(targets));
+    ask(&agent_instructions::prompt_text(targets))
+        .is_some_and(|answer| agent_instructions::is_yes(&answer))
+}
+
+/// Print `prompt` and read one line, or `None` on end of input or a read error.
+fn ask(prompt: &str) -> Option<String> {
+    print!("{prompt}");
     io::stdout().flush().ok();
     let mut answer = String::new();
-    // End of input or a read error is not an explicit yes.
-    io::stdin().read_line(&mut answer).is_ok() && agent_instructions::is_yes(&answer)
+    match io::stdin().read_line(&mut answer) {
+        Ok(0) | Err(_) => None,
+        Ok(_) => Some(answer),
+    }
 }
 
 fn prompt_for_prefix() -> String {
@@ -340,7 +407,6 @@ fn classify_exit_code(e: &anyhow::Error) -> i32 {
 /// Exit code for one link of an error chain, or `None` to keep walking.
 fn classify_cause(cause: &(dyn std::error::Error + 'static)) -> Option<i32> {
     use backlog_file::UnsupportedVersion;
-    use cmd_init::InitError;
     use errors::UserError;
     use id_assignment::IdAssignmentError;
     use item_file::ItemFileError;
@@ -391,9 +457,16 @@ fn classify_cause(cause: &(dyn std::error::Error + 'static)) -> Option<i32> {
     }
     if let Some(ie) = cause.downcast_ref::<InitError>() {
         return match ie {
-            InitError::UnusableBacklog { .. } | InitError::PrefixMismatch(_) => Some(1),
+            InitError::UnusableBacklog { .. }
+            | InitError::RepairNeedsConsent { .. }
+            | InitError::PrefixMismatch(_)
+            | InitError::SeveralPrefixes(_)
+            | InitError::NoPrefix => Some(1),
             // `#[from]` sources: the wrapped error is the next chain link.
-            InitError::InvalidPrefix(_) | InitError::Io(_) => None,
+            InitError::InvalidPrefix(_)
+            | InitError::Version(_)
+            | InitError::UsedIds(_)
+            | InitError::Io(_) => None,
         };
     }
     if let Some(se) = cause.downcast_ref::<SyncError>() {
