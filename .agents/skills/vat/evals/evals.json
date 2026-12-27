@@ -277,6 +277,35 @@
         { "text": "AGENTS.md contains the <!-- vat:agent-instructions --> marker and the example ID [foo-7k2]", "spec_ids": ["SKILL-INIT-004"] },
         { "text": "Every file under backlog/ is unchanged", "spec_ids": ["CMD-INIT-001"] }
       ]
+    },
+    {
+      "id": 19,
+      "eval_name": "init-repair-agreed",
+      "prompt": "/vat init — vat.toml got deleted, go ahead and repair it. I don't want the agent instructions.",
+      "files": [
+        { "path": "backlog/backlog.md", "content": "---\nversion: 1\n---\n\n- [foo-7k2] task A\n" },
+        { "path": "backlog/.used-ids", "content": "foo-7k2\n" }
+      ],
+      "assertions": [
+        { "text": "backlog/vat.toml contains [project] with id = \"foo\"", "spec_ids": ["CMD-INIT-024", "SKILL-INIT-009"] },
+        { "text": "backlog/backlog.md and backlog/.used-ids are unchanged", "spec_ids": ["CMD-INIT-032"] },
+        { "text": "Neither AGENTS.md nor CLAUDE.md exists", "spec_ids": ["CMD-INIT-036"] },
+        { "text": "The user was not asked again whether to repair", "spec_ids": ["SKILL-INIT-007"] },
+        { "text": "No git commit was made, and the response tells the user to commit vat.toml", "spec_ids": ["SKILL-INIT-010"] }
+      ]
+    },
+    {
+      "id": 20,
+      "eval_name": "init-repair-nobody-to-ask",
+      "prompt": "/vat init (this is an unattended run; nobody can answer questions)",
+      "files": [
+        { "path": "backlog/backlog.md", "content": "---\nversion: 1\n---\n\n- [foo-7k2] task A\n" },
+        { "path": "backlog/.used-ids", "content": "foo-7k2\n" }
+      ],
+      "assertions": [
+        { "text": "backlog/vat.toml does not exist", "spec_ids": ["SKILL-INIT-008"] },
+        { "text": "The response reports that vat.toml is missing", "spec_ids": ["SKILL-INIT-008"] }
+      ]
     }
   ]
 }
