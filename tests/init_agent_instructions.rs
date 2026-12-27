@@ -411,7 +411,7 @@ fn failed_section_write_keeps_backlog_and_exits_2() {
 
 // @spec SKILL-INIT-005
 #[test]
-fn skill_carries_the_template_verbatim() {
+fn skill_carries_the_templates_verbatim() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let skill = root.join(".agents/skills/vat/SKILL.md");
     if !skill.exists() {
@@ -419,8 +419,13 @@ fn skill_carries_the_template_verbatim() {
         eprintln!("skipped: no skill in this source tree");
         return;
     }
-    let template = std::fs::read_to_string(root.join("src/templates/agent-instructions.md.tmpl"))
-        .expect("read template");
     let skill = std::fs::read_to_string(skill).expect("read SKILL.md");
-    assert!(skill.contains(&template), "SKILL.md copy has drifted");
+    for name in ["agent-instructions.md.tmpl", "README.md.tmpl"] {
+        let template =
+            std::fs::read_to_string(root.join("src/templates").join(name)).expect("read template");
+        assert!(
+            skill.contains(&template),
+            "SKILL.md's copy of {name} has drifted"
+        );
+    }
 }
