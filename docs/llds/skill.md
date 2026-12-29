@@ -24,6 +24,19 @@ The skill implements every command (`init`, `sync`, `start`, `block`, `unblock`,
 - **Terminal preconditions** — the per-command condition that ends the retry loop (`SKILL-TERM-*`).
 - **The fidelity / file-boundary contract** above (`SKILL-IMPL-*`).
 
+## Distribution
+
+Users add the skill to a project with the [`skills` CLI](https://github.com/vercel-labs/skills): `npx skills add jmbeach/vat --skill vat`. The CLI finds it in this repo's `.agents/skills/`, so no separate package is published.
+
+`vat` is the only skill the CLI offers from this repo. The other skills in `.agents/skills/` are for developing VAT, and each is hidden by two lines in its `SKILL.md` frontmatter:
+
+```yaml
+metadata:
+  internal: true
+```
+
+A new development skill needs these lines too, and re-copying one from its source removes them. The frontmatter must also be valid YAML, or the CLI prints a warning on every install.
+
 ## Binary-first delegation
 
 The skill exists for the zero-install case, but it is not the *preferred* engine when a faster, authoritative one is present. So before performing any requested operation the skill tests whether the `vat` binary is on `PATH` (`command -v vat`):

@@ -51,7 +51,23 @@ tar -xzf vat-v1.0.0-aarch64-apple-darwin.tar.gz
 install -m 755 vat /usr/local/bin/vat
 ```
 
-No-install option: hand an agent the [`vat` skill](./.agents/skills/vat/SKILL.md) and it operates a backlog using only file edits and `git` — no `cargo`, no binary.
+### Agent skill
+
+The [`vat` skill](./.agents/skills/vat/SKILL.md) teaches a coding agent to operate a backlog using only file edits and `git` — no `cargo`, no binary. If the `vat` binary is installed, the skill uses it. Add the skill to your project with the [`skills` CLI](https://github.com/vercel-labs/skills) (needs Node.js):
+
+```sh
+npx skills add jmbeach/vat --skill vat
+```
+
+Commit the files it adds so that teammates and remote agents get the skill too. To install it for all your projects instead, add `--global`.
+
+To update it later:
+
+```sh
+npx skills update vat
+```
+
+## How it works
 
 At it's core, `vat` is just a markdown file that has single line entries for each task in the backlog. If the information needed to capture the task fully extends past one line, `vat` stores the rest of the information of that item in a file under `backlog/items/<id>.md` You can add tags to a backlog item using square brackets. Ex: `[in-progress]` or `[by:jared]`.
 
